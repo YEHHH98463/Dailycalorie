@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -85,7 +86,7 @@
         <div class="flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-sage inline-block"></span>
           <span class="text-xs font-bold tracking-wider text-inkMuted uppercase">
-            FAT-LOSS JOURNAL · <span id="headerDateLabel">2026/12/05</span>
+            FAT-LOSS JOURNAL · <span id="headerDateLabel">2026/12/06</span>
           </span>
         </div>
 
@@ -304,34 +305,43 @@
         </div>
       </section>
 
-      <!-- AI 餐點營養精算卡片 -->
+      <!-- AI 餐點營養精算卡片（完整還原截圖 39665.jpg 三模式精算） -->
       <section class="card-surface p-4 space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <h2 class="text-sm font-extrabold text-ink flex items-center gap-1.5">
             <span>🤖</span> AI 餐點營養精算
           </h2>
-          <span class="text-[11px] font-semibold text-sageDark bg-sageLight px-2.5 py-0.5 rounded-full">AI 營養師 + 150+ 台灣資料庫</span>
+          <span class="text-[11px] font-semibold text-sageDark bg-sageLight px-2.5 py-0.5 rounded-full">三模式精算 + 截圖 OCR</span>
         </div>
 
-        <!-- 模式切換 Tab：拍照辨識 vs 輸入品名查詢 -->
-        <div class="grid grid-cols-2 gap-1.5 bg-oat p-1 rounded-xl border border-borderWarm">
+        <!-- 三模式切換 Tab：拍照辨識 vs 營養截圖代入 vs 品名查詢 -->
+        <div class="grid grid-cols-3 gap-1 bg-oat p-1 rounded-xl border border-borderWarm">
           <button
             type="button"
             id="aiModeBtn-photo"
             data-action="switch-ai-mode"
             data-mode="photo"
-            class="py-2 px-2 rounded-lg text-xs font-extrabold bg-white text-ink shadow-xs transition"
+            class="py-2 px-1.5 rounded-xl text-[11px] font-extrabold bg-white text-ink shadow-xs transition leading-tight"
           >
-            📸 拍照辨識餐點
+            📸 拍照辨識
+          </button>
+          <button
+            type="button"
+            id="aiModeBtn-ocr"
+            data-action="switch-ai-mode"
+            data-mode="ocr"
+            class="py-2 px-1.5 rounded-xl text-[11px] font-bold text-inkMuted hover:text-ink transition leading-tight"
+          >
+            📄 營養截圖代入
           </button>
           <button
             type="button"
             id="aiModeBtn-text"
             data-action="switch-ai-mode"
             data-mode="text"
-            class="py-2 px-2 rounded-lg text-xs font-bold text-inkMuted hover:text-ink transition"
+            class="py-2 px-1.5 rounded-xl text-[11px] font-bold text-inkMuted hover:text-ink transition leading-tight"
           >
-            ✍️ 輸入品名查詢
+            ✍️ 品名查詢
           </button>
         </div>
 
@@ -376,7 +386,63 @@
           </div>
         </div>
 
-        <!-- 子模式 B：手動輸入品名自動查詢營養 -->
+        <!-- 子模式 B：營養資訊截圖 / 營養標示 OCR 自動代入 -->
+        <div id="aiPanel-ocr" class="hidden space-y-3">
+          <p class="text-xs text-inkMuted leading-relaxed">
+            上傳 <strong>Google 搜尋營養資訊截圖</strong> 或 <strong>食品包裝營養標示表</strong>（支援手機相簿上傳或電腦 Ctrl+V 貼上），自動抓取品名、熱量與三大營養素，在 GitHub 開啟也能離線辨識！
+          </p>
+
+          <div class="flex flex-wrap gap-2">
+            <label class="flex-1 min-w-[135px] cursor-pointer bg-sageDark hover:opacity-95 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl flex items-center justify-center gap-1.5 transition active:scale-[0.98]">
+              <span>🖼️ 上傳營養資訊截圖</span>
+              <input type="file" id="ocrScreenshotInput" accept="image/*" class="hidden" />
+            </label>
+            <button
+              type="button"
+              id="analyzeOcrBtn"
+              data-action="analyze-ocr-screenshot"
+              disabled
+              class="flex-1 min-w-[135px] bg-oatSoft text-inkMuted font-bold text-xs py-2.5 px-3.5 rounded-xl border border-borderWarm transition disabled:opacity-50 enabled:bg-terracotta enabled:text-white enabled:border-terracotta active:scale-[0.98]"
+            >
+              🔍 自動讀取截圖數值
+            </button>
+          </div>
+
+          <div id="ocrPreviewWrapper" class="hidden relative rounded-2xl overflow-hidden border border-borderWarm bg-oat">
+            <img id="ocrPreviewImg" src="" alt="營養截圖預覽" class="w-full max-h-64 object-contain bg-white" />
+            <button
+              type="button"
+              data-action="clear-ocr-screenshot"
+              class="absolute top-2 right-2 bg-black/65 text-white text-xs px-2.5 py-1 rounded-full active:scale-95"
+            >
+              ✕ 移除截圖
+            </button>
+          </div>
+
+          <!-- 輔助小工具：貼上複製的搜尋文字也能一鍵解析 -->
+          <details class="pt-1 border-t border-borderWarm">
+            <summary class="text-xs font-bold text-sageDark cursor-pointer py-1 select-none">
+              📋 貼上查詢文字也能一鍵解析（免截圖快捷）
+            </summary>
+            <div class="space-y-2 pt-2">
+              <textarea
+                id="ocrPasteTextInput"
+                rows="3"
+                placeholder="直接貼上 Google 搜尋複製的文字，例如：&#10;八方雲集玉米濃湯營養資訊&#10;熱量：約 190.8~192 大卡 / 份&#10;碳水化合物：約 29g、蛋白質：約 3g、脂肪：約 2g"
+                class="w-full px-3 py-2 text-xs bg-oat border border-borderWarm rounded-xl focus:outline-none focus:border-sageDark leading-relaxed"
+              ></textarea>
+              <button
+                type="button"
+                data-action="parse-pasted-nutrition"
+                class="w-full py-2 bg-sageLight hover:bg-sage/20 text-sageDark border border-sage/30 text-xs font-extrabold rounded-xl transition active:scale-[0.99]"
+              >
+                ⚡ 立即從貼上文字解析營養素
+              </button>
+            </div>
+          </details>
+        </div>
+
+        <!-- 子模式 C：手動輸入品名自動查詢營養 -->
         <div id="aiPanel-text" class="hidden space-y-3">
           <p class="text-xs text-inkMuted leading-relaxed">
             支援台灣連鎖品牌（八方雲集、7-11、全家、麥當勞、手搖飲）與小吃便當，自動辨識「10顆、兩顆、半碗、150g、去皮、飯吃一半、微糖」等份量換算！
@@ -464,6 +530,12 @@
           <!-- 單道菜色卡片列表 -->
           <div id="detectedItemsList" class="space-y-2.5"></div>
 
+          <!-- 順便存入常用食物清單選項 -->
+          <label class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-oat border border-borderWarm cursor-pointer select-none">
+            <input type="checkbox" id="saveDetectedToPresetsCheck" class="w-4 h-4 accent-sageDark rounded" />
+            <span class="text-xs font-bold text-ink">⭐ 同時儲存到「常用食物清單」（下次點一下就計入，不用重查）</span>
+          </label>
+
           <!-- 辨識小計與確認加入按鈕 -->
           <div class="bg-sageLight/85 border border-sage/30 rounded-2xl p-3 flex items-center justify-between gap-2">
             <div class="text-xs min-w-0 flex-1">
@@ -472,8 +544,10 @@
             </div>
             <button
               type="button"
+              id="commitDetectedItemsBtn"
               data-action="commit-detected-items"
-              class="shrink-0 bg-sageDark hover:opacity-95 text-white text-xs font-extrabold px-4 py-3 rounded-xl shadow-sm active:scale-95 transition"
+              onclick="window.commitDetectedItems && window.commitDetectedItems()"
+              class="shrink-0 bg-sageDark hover:opacity-95 text-white text-xs font-extrabold px-4 py-3 rounded-xl shadow-sm active:scale-95 transition cursor-pointer"
             >
               ＋ 加入今日紀錄
             </button>
@@ -501,6 +575,7 @@
         <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           <button type="button" data-action="select-quick-cat" data-cat="protein" id="catBtn-protein" class="cat-btn shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-sageLight text-sageDark border border-sage/30">💪 高蛋白主力</button>
           <button type="button" data-action="select-quick-cat" data-cat="whole" id="catBtn-whole" class="cat-btn shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-oat text-inkMuted border border-borderWarm">🥗 超商/原型常客</button>
+          <button type="button" data-action="select-quick-cat" data-cat="saved" id="catBtn-saved" class="cat-btn shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-oat text-inkMuted border border-borderWarm">⭐ 我的收藏 (<span id="savedPresetCount">0</span>)</button>
           <button type="button" data-action="select-quick-cat" data-cat="exercise" id="catBtn-exercise" class="cat-btn shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-oat text-inkMuted border border-borderWarm">🏃‍♀️ 運動消耗</button>
         </div>
 
@@ -518,7 +593,12 @@
               <input type="number" step="0.1" id="customCarb" placeholder="碳水 C(g)" class="px-2.5 py-2 text-xs bg-oat border border-borderWarm rounded-xl" />
               <input type="number" step="0.1" id="customFat" placeholder="脂肪 F(g)" class="px-2.5 py-2 text-xs bg-oat border border-borderWarm rounded-xl" />
             </div>
-            <button type="button" data-action="add-custom-entry" class="w-full py-2.5 bg-sageDark text-white text-xs font-bold rounded-xl hover:opacity-95 active:scale-[0.99]">
+            <button
+              type="button"
+              data-action="add-custom-entry"
+              onclick="window.addCustomEntry && window.addCustomEntry()"
+              class="w-full py-2.5 bg-sageDark text-white text-xs font-bold rounded-xl hover:opacity-95 active:scale-[0.99] cursor-pointer"
+            >
               ＋ 加入目前選擇餐別（<span id="customMealHint">早餐</span>）
             </button>
           </div>
@@ -787,12 +867,30 @@
 
   <script>
     // =========================================================================
-    // 1. 本地時區日期工具與全域狀態管理
+    // 1. 本地時區日期工具與安全儲存
     // =========================================================================
     const STORAGE_KEY_PROFILE = 'fatloss_profile_v1';
     const STORAGE_KEY_LOGS = 'fatloss_logs_v1';
     const STORAGE_KEY_HABITS = 'fatloss_habits_v1';
     const STORAGE_KEY_WATER = 'fatloss_water_v1';
+    const STORAGE_KEY_SAVED_PRESETS = 'fatloss_saved_presets_v1';
+
+    function safeLoadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (err) {
+        return fallback;
+      }
+    }
+
+    function safeSaveJSON(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (err) {
+        // 忽略無痕模式或儲存限制例外
+      }
+    }
 
     function getLocalTodayStr() {
       const now = new Date();
@@ -802,6 +900,35 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
+    // =========================================================================
+    // 2. 台灣連鎖與常見外食營養資料庫（離線備援與份量乘算使用）
+    // =========================================================================
+    const TAIWAN_FOOD_DB = [
+      { keywords: ['八方雲集招牌鍋貼', '招牌鍋貼', '八方鍋貼', '鍋貼'], name: '八方雲集招牌鍋貼', baseUnitLabel: '單顆', cal: 62, pro: 2.6, carb: 6.2, fat: 2.9 },
+      { keywords: ['八方雲集韭菜鍋貼', '韭菜鍋貼'], name: '八方雲集韭菜鍋貼', baseUnitLabel: '單顆', cal: 64, pro: 2.7, carb: 6.4, fat: 3.0 },
+      { keywords: ['八方雲集韓式鍋貼', '韓式鍋貼'], name: '八方雲集韓式鍋貼', baseUnitLabel: '單顆', cal: 66, pro: 2.8, carb: 6.8, fat: 3.1 },
+      { keywords: ['水餃', '八方水餃'], name: '水餃', baseUnitLabel: '單顆', cal: 52, pro: 2.3, carb: 5.5, fat: 2.3 },
+      { keywords: ['八方雲集玉米濃湯', '玉米濃湯'], name: '八方雲集玉米濃湯', baseUnitLabel: '1碗', cal: 185, pro: 4.2, carb: 26.5, fat: 6.8 },
+      { keywords: ['八方雲集酸辣湯', '酸辣湯'], name: '八方雲集酸辣湯', baseUnitLabel: '1碗', cal: 135, pro: 4.5, carb: 18.0, fat: 4.8 },
+      { keywords: ['烤地瓜', '地瓜'], name: '超商烤地瓜', baseUnitLabel: '150g', baseGrams: 150, cal: 185, pro: 2.4, carb: 42.5, fat: 0.4 },
+      { keywords: ['茶葉蛋'], name: '超商茶葉蛋', baseUnitLabel: '1顆', cal: 71, pro: 6.8, carb: 0.9, fat: 4.5 },
+      { keywords: ['滷蛋'], name: '滷蛋', baseUnitLabel: '1顆', cal: 78, pro: 6.8, carb: 1.5, fat: 4.8 },
+      { keywords: ['水煮蛋', '白煮蛋'], name: '水煮蛋', baseUnitLabel: '1顆', cal: 70, pro: 6.5, carb: 0.6, fat: 4.5 },
+      { keywords: ['雞胸肉', '舒肥雞胸'], name: '雞胸肉', baseUnitLabel: '1份', cal: 135, pro: 24.5, carb: 1.5, fat: 3.0 },
+      { keywords: ['無糖豆漿', '無加糖豆漿'], name: '無加糖豆漿', baseUnitLabel: '400ml', baseMl: 400, cal: 148, pro: 13.6, carb: 6.8, fat: 7.2 },
+      { keywords: ['無糖拿鐵', '拿鐵'], name: '無糖拿鐵', baseUnitLabel: '中杯', baseMl: 360, cal: 145, pro: 7.2, carb: 9.5, fat: 8.5 },
+      { keywords: ['美式咖啡', '黑咖啡'], name: '美式咖啡', baseUnitLabel: '1杯', cal: 12, pro: 0.5, carb: 1.5, fat: 0.1 },
+      { keywords: ['蛋白飲', '乳清'], name: '高蛋白飲', baseUnitLabel: '300ml', baseMl: 300, cal: 210, pro: 28.0, carb: 12.0, fat: 5.0 },
+      { keywords: ['三角飯糰', '鮪魚飯糰'], name: '鮪魚三角飯糰', baseUnitLabel: '1個', cal: 198, pro: 6.2, carb: 33.5, fat: 4.2 },
+      { keywords: ['燙青菜', '青菜'], name: '燙青菜', baseUnitLabel: '1份', cal: 65, pro: 2.5, carb: 7.5, fat: 2.5 },
+      { keywords: ['鮭魚', '鯖魚'], name: '煎鮭魚/鯖魚', baseUnitLabel: '1片(120g)', baseGrams: 120, cal: 245, pro: 24.0, carb: 0.0, fat: 16.0 },
+      { keywords: ['白飯', '糙米飯'], name: '米飯', baseUnitLabel: '1碗(200g)', baseGrams: 200, cal: 280, pro: 5.2, carb: 62.0, fat: 0.6 },
+      { keywords: ['優格', '希臘優格'], name: '無加糖優格', baseUnitLabel: '100g', baseGrams: 100, cal: 115, pro: 10.2, carb: 11.5, fat: 3.0 },
+    ];
+
+    // =========================================================================
+    // 3. 個人資料與預設常用清單
+    // =========================================================================
     const defaultProfile = {
       height: 161,
       weight: 107.5,
@@ -825,11 +952,13 @@
       whole: [
         { name: '超商烤地瓜 150g', cal: 185, pro: 2.4, carb: 42.5, fat: 0.4 },
         { name: '7-11 鮪魚三角飯糰', cal: 198, pro: 6.2, carb: 33.5, fat: 4.2 },
+        { name: '福樂希臘式無加糖優格 100g', cal: 115, pro: 10.2, carb: 11.5, fat: 3.0 },
         { name: '燙青菜不加肉燥 (150g)', cal: 55, pro: 2.2, carb: 6.5, fat: 1.5 },
         { name: '乾煎鮭魚 / 鯖魚一片 (120g)', cal: 245, pro: 24.0, carb: 0.0, fat: 16.0 },
       ],
+      saved: safeLoadJSON(STORAGE_KEY_SAVED_PRESETS, []),
       exercise: [
-        { name: '快走 30 分鐘', cal: -150, pro: 0, carb: 0, fat: 0, isExercise: true },
+        { name: '戶外快走 30 分鐘', cal: -150, pro: 0, carb: 0, fat: 0, isExercise: true },
         { name: '肌力 / 重訓 60 分鐘', cal: -260, pro: 0, carb: 0, fat: 0, isExercise: true },
         { name: '超慢跑 / 有氧 30 分鐘', cal: -190, pro: 0, carb: 0, fat: 0, isExercise: true },
       ],
@@ -843,145 +972,213 @@
       { id: 'h5', title: '規律活動 + 飯後快走 30 分鐘', desc: '穩定創造熱量赤字，幫助血糖平穩不囤脂。' },
     ];
 
-    // =========================================================================
-    // 2. 150+ 台灣連鎖餐飲、超商、小吃、便當與飲品精準營養資料庫
-    //    (每筆均標明基準單位 unitType: 'piece' | 'bowl' | 'cup' | 'gram' | 'ml' | 'serving')
-    // =========================================================================
-    const TAIWAN_FOOD_DB = [
-      // --- 八方雲集官方營養標示（單顆 / 單碗基準） ---
-      { keywords: ['八方雲集招牌鍋貼', '招牌鍋貼', '八方鍋貼', '鍋貼'], name: '八方雲集 招牌鍋貼', unitType: 'piece', baseUnitLabel: '1顆', cal: 62, pro: 2.6, carb: 6.2, fat: 2.9 },
-      { keywords: ['韭菜鍋貼', '八方韭菜鍋貼'], name: '八方雲集 韭菜鍋貼', unitType: 'piece', baseUnitLabel: '1顆', cal: 58, pro: 2.5, carb: 5.9, fat: 2.7 },
-      { keywords: ['韓式辣味鍋貼', '辣味鍋貼', '韓式鍋貼'], name: '八方雲集 韓式辣味鍋貼', unitType: 'piece', baseUnitLabel: '1顆', cal: 60, pro: 2.5, carb: 6.1, fat: 2.8 },
-      { keywords: ['咖哩雞肉鍋貼', '咖哩鍋貼'], name: '八方雲集 咖哩雞肉鍋貼', unitType: 'piece', baseUnitLabel: '1顆', cal: 61, pro: 2.7, carb: 6.3, fat: 2.7 },
-      { keywords: ['玉米鍋貼'], name: '八方雲集 玉米鍋貼', unitType: 'piece', baseUnitLabel: '1顆', cal: 63, pro: 2.4, carb: 6.8, fat: 2.8 },
-      { keywords: ['八方雲集招牌水餃', '招牌水餃', '八方水餃', '水餃', '高麗菜水餃'], name: '八方雲集 招牌水餃', unitType: 'piece', baseUnitLabel: '1顆', cal: 52, pro: 2.5, carb: 5.8, fat: 2.0 },
-      { keywords: ['韭菜水餃'], name: '八方雲集 韭菜水餃', unitType: 'piece', baseUnitLabel: '1顆', cal: 50, pro: 2.5, carb: 5.5, fat: 1.9 },
-      { keywords: ['鮮蝦水餃', '蝦仁水餃'], name: '八方雲集 鮮蝦水餃', unitType: 'piece', baseUnitLabel: '1顆', cal: 54, pro: 3.1, carb: 5.6, fat: 2.1 },
-      { keywords: ['八方雲集玉米濃湯', '八方玉米濃湯', '玉米濃湯'], name: '八方雲集 玉米濃湯', unitType: 'bowl', baseUnitLabel: '1碗', cal: 185, pro: 4.2, carb: 26.5, fat: 6.8 },
-      { keywords: ['八方雲集酸辣湯', '八方酸辣湯', '酸辣湯'], name: '八方雲集 酸辣湯', unitType: 'bowl', baseUnitLabel: '1碗', cal: 155, pro: 6.5, carb: 20.0, fat: 5.2 },
-      { keywords: ['旗魚丸湯', '魚丸湯'], name: '八方雲集 旗魚丸湯', unitType: 'bowl', baseUnitLabel: '1碗', cal: 95, pro: 5.5, carb: 6.0, fat: 5.2 },
-      { keywords: ['貢丸湯'], name: '貢丸湯 (2顆)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 145, pro: 7.5, carb: 4.5, fat: 10.5 },
-      { keywords: ['寒天紅茶'], name: '八方雲集 寒天紅茶', unitType: 'cup', baseUnitLabel: '1杯', cal: 95, pro: 0.2, carb: 23.5, fat: 0.0 },
-      { keywords: ['寒天真傳紅茶', '無糖寒天'], name: '八方雲集 無糖豆漿/寒天', unitType: 'cup', baseUnitLabel: '1杯', cal: 110, pro: 8.5, carb: 10.0, fat: 3.8 },
-
-      // --- 7-11 / 全家超商鮮食與飲品 ---
-      { keywords: ['711茶葉蛋', '7-11茶葉蛋', '全家茶葉蛋', '茶葉蛋', '所長茶葉蛋'], name: '超商茶葉蛋', unitType: 'piece', baseUnitLabel: '1顆', cal: 71, pro: 6.8, carb: 0.9, fat: 4.5 },
-      { keywords: ['水煮蛋', '滷蛋', '糖心蛋', '溏心蛋'], name: '水煮蛋 / 滷蛋', unitType: 'piece', baseUnitLabel: '1顆', cal: 75, pro: 6.5, carb: 1.0, fat: 5.0 },
-      { keywords: ['荷包蛋', '煎蛋'], name: '荷包蛋 (1顆)', unitType: 'piece', baseUnitLabel: '1顆', cal: 110, pro: 6.4, carb: 0.8, fat: 8.8 },
-      { keywords: ['鮪魚飯糰', '鮪魚三角飯糰'], name: '7-11 鮪魚三角飯糰', unitType: 'piece', baseUnitLabel: '1顆', cal: 198, pro: 6.2, carb: 33.5, fat: 4.2 },
-      { keywords: ['鮭魚飯糰', '炙燒鮭魚飯糰', '明太子鮭魚飯糰'], name: '超商鮭魚三角飯糰', unitType: 'piece', baseUnitLabel: '1顆', cal: 205, pro: 6.8, carb: 34.0, fat: 4.5 },
-      { keywords: ['肉鬆飯糰', '御飯糰', '三角飯糰', '飯糰'], name: '超商三角御飯糰', unitType: 'piece', baseUnitLabel: '1顆', cal: 210, pro: 5.8, carb: 35.5, fat: 4.8 },
-      { keywords: ['原味熱狗', '大亨堡熱狗', '熱狗'], name: '超商原味熱狗', unitType: 'piece', baseUnitLabel: '1支', cal: 165, pro: 7.5, carb: 4.2, fat: 13.0 },
-      { keywords: ['大亨堡'], name: '7-11 原味大亨堡 (含麵包)', unitType: 'piece', baseUnitLabel: '1份', cal: 345, pro: 13.5, carb: 36.0, fat: 16.5 },
-      { keywords: ['博客蒜香黑胡椒雞胸肉', '蒜香黑胡椒雞胸肉', '黑胡椒雞胸肉'], name: '7-11 博客蒜香黑胡椒雞胸肉', unitType: 'piece', baseUnitLabel: '1份', cal: 128, pro: 23.5, carb: 2.1, fat: 2.8 },
-      { keywords: ['野人舒食', '大成舒肥雞', '舒肥雞胸', '嫩雞胸', '雞胸肉', '雞胸'], name: '超商舒肥雞胸肉 (110g)', unitType: 'gram', baseGrams: 110, baseUnitLabel: '110g', cal: 125, pro: 23.0, carb: 1.8, fat: 2.6 },
-      { keywords: ['可可蛋白飲', '濃可可蛋白飲', '義美可可蛋白'], name: '300ml 可可蛋白飲', unitType: 'ml', baseMl: 300, baseUnitLabel: '300ml', cal: 210, pro: 28.0, carb: 12.0, fat: 5.0 },
-      { keywords: ['乳清蛋白', '蛋白飲', '高蛋白飲'], name: '超商高蛋白飲 (300ml)', unitType: 'ml', baseMl: 300, baseUnitLabel: '300ml', cal: 195, pro: 25.0, carb: 11.0, fat: 4.5 },
-      { keywords: ['福樂希臘優格', '希臘式優格', '無加糖優格', '希臘優格', '優格'], name: '福樂希臘式無加糖優格 (100g)', unitType: 'gram', baseGrams: 100, baseUnitLabel: '100g', cal: 115, pro: 10.2, carb: 11.5, fat: 3.0 },
-      { keywords: ['統一無加糖豆奶', '統一陽光無加糖', '義美無加糖豆漿', '無加糖豆漿', '無糖豆漿', '無糖豆奶', '豆漿'], name: '無加糖豆漿 / 豆奶 (400ml)', unitType: 'ml', baseMl: 400, baseUnitLabel: '400ml', cal: 148, pro: 13.6, carb: 6.8, fat: 7.2 },
-      { keywords: ['低糖豆漿', '微糖豆漿', '有糖豆漿'], name: '低糖 / 微糖豆漿 (400ml)', unitType: 'ml', baseMl: 400, baseUnitLabel: '400ml', cal: 205, pro: 13.2, carb: 22.0, fat: 7.0 },
-      { keywords: ['冰烤地瓜', '烤地瓜', '蒸地瓜', '超商地瓜', '地瓜', '番薯'], name: '超商冰烤地瓜 (150g)', unitType: 'gram', baseGrams: 150, baseUnitLabel: '150g', cal: 185, pro: 2.4, carb: 42.5, fat: 0.4 },
-      { keywords: ['關東煮白蘿蔔', '白蘿蔔', '菜頭'], name: '關東煮白蘿蔔', unitType: 'piece', baseUnitLabel: '1塊', cal: 18, pro: 0.5, carb: 3.8, fat: 0.1 },
-      { keywords: ['關東煮黑輪', '黑輪'], name: '關東煮黑輪', unitType: 'piece', baseUnitLabel: '1支', cal: 95, pro: 4.8, carb: 12.5, fat: 2.8 },
-      { keywords: ['關東煮米血', '豬血糕', '米血糕'], name: '關東煮米血糕', unitType: 'piece', baseUnitLabel: '1塊', cal: 125, pro: 3.5, carb: 25.0, fat: 1.2 },
-      { keywords: ['關東煮玉米', '甜玉米', '水煮玉米'], name: '水煮甜玉米 (半根/120g)', unitType: 'piece', baseUnitLabel: '1份', cal: 115, pro: 3.5, carb: 22.0, fat: 1.5 },
-      { keywords: ['21世紀烤雞腿', '紐奧良烤雞腿', '香草烤雞腿', '烤雞腿'], name: '超商香草烤雞腿 (1支)', unitType: 'piece', baseUnitLabel: '1支', cal: 235, pro: 22.5, carb: 4.2, fat: 14.0 },
-      { keywords: ['一日野菜', '和風沙拉', '生菜沙拉'], name: '超商生菜沙拉 (含和風醬)', unitType: 'piece', baseUnitLabel: '1盒', cal: 95, pro: 2.5, carb: 12.0, fat: 4.0 },
-      { keywords: ['凱撒雞肉沙拉', '雞肉沙拉'], name: '超商雞肉沙拉 (含醬)', unitType: 'piece', baseUnitLabel: '1盒', cal: 245, pro: 16.5, carb: 14.0, fat: 13.5 },
-      { keywords: ['健身G肉餐盒', '烤雞時蔬餐盒', '健康餐盒', '水煮餐盒'], name: '超商 / 健康減脂餐盒', unitType: 'piece', baseUnitLabel: '1盒', cal: 485, pro: 34.0, carb: 56.0, fat: 13.0 },
-
-      // --- 麥當勞 / 摩斯 / 肯德基速食 ---
-      { keywords: ['大麥克'], name: '麥當勞 大麥克', unitType: 'piece', baseUnitLabel: '1個', cal: 548, pro: 27.0, carb: 44.0, fat: 29.0 },
-      { keywords: ['雙層牛肉吉事堡'], name: '麥當勞 雙層牛肉吉事堡', unitType: 'piece', baseUnitLabel: '1個', cal: 468, pro: 28.0, carb: 33.0, fat: 25.0 },
-      { keywords: ['吉事漢堡', '牛肉吉事堡'], name: '麥當勞 吉事漢堡', unitType: 'piece', baseUnitLabel: '1個', cal: 315, pro: 16.0, carb: 32.0, fat: 13.5 },
-      { keywords: ['勁辣雞腿堡', '勁辣鷄腿堡'], name: '麥當勞 勁辣鷄腿堡', unitType: 'piece', baseUnitLabel: '1個', cal: 492, pro: 23.0, carb: 46.0, fat: 24.0 },
-      { keywords: ['板烤雞腿堡', '嫩煎雞腿堡', '嫩煎鷄腿堡'], name: '麥當勞 嫩煎鷄腿堡', unitType: 'piece', baseUnitLabel: '1個', cal: 365, pro: 25.5, carb: 38.0, fat: 12.0 },
-      { keywords: ['麥香雞', '麥香鷄'], name: '麥當勞 麥香鷄', unitType: 'piece', baseUnitLabel: '1個', cal: 375, pro: 14.5, carb: 39.0, fat: 18.0 },
-      { keywords: ['麥克雞塊', '麥克鷄塊', '雞塊'], name: '麥克鷄塊 (1塊)', unitType: 'piece', baseUnitLabel: '1塊', cal: 45, pro: 2.5, carb: 2.7, fat: 2.7 },
-      { keywords: ['麥當勞薯條', '中薯'], name: '麥當勞 薯條 (中份)', unitType: 'piece', baseUnitLabel: '1份', cal: 380, pro: 4.5, carb: 48.0, fat: 19.0 },
-      { keywords: ['小薯'], name: '麥當勞 薯條 (小份)', unitType: 'piece', baseUnitLabel: '1份', cal: 265, pro: 3.2, carb: 33.5, fat: 13.2 },
-      { keywords: ['大薯'], name: '麥當勞 薯條 (大份)', unitType: 'piece', baseUnitLabel: '1份', cal: 530, pro: 6.3, carb: 67.0, fat: 26.5 },
-      { keywords: ['摩斯鱈魚堡', '鱈魚堡'], name: '摩斯漢堡 鱈魚堡', unitType: 'piece', baseUnitLabel: '1個', cal: 395, pro: 15.0, carb: 41.0, fat: 19.0 },
-      { keywords: ['摩斯米漢堡', '薑燒珍珠堡', '海洋珍珠堡'], name: '摩斯 薑燒/海洋珍珠堡', unitType: 'piece', baseUnitLabel: '1個', cal: 365, pro: 15.5, carb: 56.0, fat: 8.5 },
-      { keywords: ['肯德基蛋撻', '原味蛋撻', '蛋撻', '蛋塔'], name: '肯德基 原味蛋撻', unitType: 'piece', baseUnitLabel: '1顆', cal: 182, pro: 3.2, carb: 18.5, fat: 10.6 },
-      { keywords: ['咔啦脆雞', '炸雞腿', '炸雞'], name: '美式炸雞塊/腿 (1塊)', unitType: 'piece', baseUnitLabel: '1塊', cal: 295, pro: 19.5, carb: 11.0, fat: 19.0 },
-      { keywords: ['紙包雞', '義式香草紙包雞'], name: '肯德基 義式香草紙包雞', unitType: 'piece', baseUnitLabel: '1份', cal: 335, pro: 32.0, carb: 5.5, fat: 20.5 },
-
-      // --- 咖啡與手搖飲 ---
-      { keywords: ['無糖拿鐵', '冰拿鐵', '熱拿鐵', '拿鐵'], name: '無糖拿鐵 (中杯 360ml)', unitType: 'ml', baseMl: 360, baseUnitLabel: '360ml', cal: 145, pro: 7.5, carb: 11.0, fat: 7.8 },
-      { keywords: ['微糖拿鐵'], name: '微糖拿鐵 (中杯 360ml)', unitType: 'ml', baseMl: 360, baseUnitLabel: '360ml', cal: 185, pro: 7.5, carb: 21.0, fat: 7.8 },
-      { keywords: ['燕麥拿鐵'], name: '無糖燕麥拿鐵 (中杯 360ml)', unitType: 'ml', baseMl: 360, baseUnitLabel: '360ml', cal: 175, pro: 3.5, carb: 24.0, fat: 7.2 },
-      { keywords: ['美式咖啡', '黑咖啡', '美式'], name: '無糖美式咖啡 (中杯)', unitType: 'cup', baseUnitLabel: '1杯', cal: 12, pro: 0.3, carb: 2.0, fat: 0.0 },
-      { keywords: ['無糖綠茶', '無糖紅茶', '無糖烏龍', '無糖青茶', '無糖四季春', '無糖茶'], name: '無糖純茶飲 (大杯 650ml)', unitType: 'cup', baseUnitLabel: '1杯', cal: 0, pro: 0.0, carb: 0.0, fat: 0.0 },
-      { keywords: ['微糖綠茶', '微糖紅茶', '微糖烏龍', '微糖青茶', '微糖四季春'], name: '微糖純茶飲 (大杯 650ml)', unitType: 'cup', baseUnitLabel: '1杯', cal: 75, pro: 0.0, carb: 18.5, fat: 0.0 },
-      { keywords: ['半糖紅茶', '半糖綠茶'], name: '半糖純茶飲 (大杯 650ml)', unitType: 'cup', baseUnitLabel: '1杯', cal: 125, pro: 0.0, carb: 31.0, fat: 0.0 },
-      { keywords: ['無糖鮮奶茶', '無糖紅茶拿鐵'], name: '無糖鮮奶茶 / 紅茶拿鐵 (大杯)', unitType: 'cup', baseUnitLabel: '1杯', cal: 125, pro: 6.2, carb: 9.5, fat: 6.8 },
-      { keywords: ['微糖鮮奶茶', '微糖紅茶拿鐵', '鮮奶茶', '紅茶拿鐵'], name: '微糖鮮奶茶 / 紅茶拿鐵 (大杯)', unitType: 'cup', baseUnitLabel: '1杯', cal: 205, pro: 6.2, carb: 29.0, fat: 6.8 },
-      { keywords: ['珍珠奶茶', '波霸奶茶'], name: '微糖珍珠奶茶 (大杯)', unitType: 'cup', baseUnitLabel: '1杯', cal: 460, pro: 4.5, carb: 72.0, fat: 17.5 },
-      { keywords: ['多多綠', '養樂多綠茶'], name: '微糖多多綠茶 (大杯)', unitType: 'cup', baseUnitLabel: '1杯', cal: 235, pro: 2.2, carb: 55.0, fat: 0.5 },
-
-      // --- 台灣傳統早餐店 ---
-      { keywords: ['原味蛋餅', '蛋餅'], name: '早餐店原味蛋餅', unitType: 'piece', baseUnitLabel: '1份', cal: 265, pro: 9.5, carb: 29.0, fat: 12.2 },
-      { keywords: ['鮪魚蛋餅'], name: '早餐店鮪魚蛋餅', unitType: 'piece', baseUnitLabel: '1份', cal: 335, pro: 16.5, carb: 29.5, fat: 16.8 },
-      { keywords: ['起司蛋餅', '起士蛋餅'], name: '早餐店起司蛋餅', unitType: 'piece', baseUnitLabel: '1份', cal: 340, pro: 14.2, carb: 30.0, fat: 18.0 },
-      { keywords: ['培根蛋餅'], name: '早餐店培根蛋餅', unitType: 'piece', baseUnitLabel: '1份', cal: 355, pro: 13.0, carb: 29.5, fat: 20.5 },
-      { keywords: ['玉米蛋餅'], name: '早餐店玉米蛋餅', unitType: 'piece', baseUnitLabel: '1份', cal: 310, pro: 10.8, carb: 37.5, fat: 12.8 },
-      { keywords: ['蔬菜蛋餅'], name: '早餐店蔬菜蛋餅', unitType: 'piece', baseUnitLabel: '1份', cal: 280, pro: 10.2, carb: 31.5, fat: 12.5 },
-      { keywords: ['蘿蔔糕'], name: '煎蘿蔔糕 (2片)', unitType: 'piece', baseUnitLabel: '1份', cal: 230, pro: 3.5, carb: 36.0, fat: 8.0 },
-      { keywords: ['鐵板麵'], name: '黑胡椒 / 蘑菇鐵板麵 (含蛋)', unitType: 'piece', baseUnitLabel: '1份', cal: 540, pro: 16.5, carb: 72.0, fat: 20.5 },
-      { keywords: ['水煎包', '高麗菜包', '鮮肉包', '肉包', '菜包'], name: '水煎包 / 包子', unitType: 'piece', baseUnitLabel: '1顆', cal: 215, pro: 7.2, carb: 31.0, fat: 6.8 },
-      { keywords: ['小籠包', '湯包', '鮮肉湯包'], name: '鮮肉小籠湯包', unitType: 'piece', baseUnitLabel: '1顆', cal: 68, pro: 3.1, carb: 6.8, fat: 3.2 },
-      { keywords: ['燒餅油條'], name: '燒餅夾油條 (1套)', unitType: 'piece', baseUnitLabel: '1套', cal: 530, pro: 11.5, carb: 64.0, fat: 25.5 },
-      { keywords: ['飯糰加蛋', '傳統飯糰', '台式飯糰'], name: '傳統台式飯糰 (含油條肉鬆)', unitType: 'piece', baseUnitLabel: '1顆', cal: 485, pro: 12.5, carb: 68.0, fat: 18.0 },
-      { keywords: ['火腿蛋吐司', '肉鬆蛋吐司', '烤吐司'], name: '早餐店火腿蛋吐司', unitType: 'piece', baseUnitLabel: '1份', cal: 345, pro: 14.5, carb: 36.0, fat: 15.8 },
-      { keywords: ['里肌肉蛋吐司', '豬排蛋吐司'], name: '里肌肉蛋吐司 (不加美乃滋)', unitType: 'piece', baseUnitLabel: '1份', cal: 365, pro: 22.5, carb: 35.0, fat: 14.5 },
-
-      // --- 台灣便當、小吃、麵食、黑白切 ---
-      { keywords: ['滷肉飯', '魯肉飯'], name: '滷肉飯 (小碗)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 430, pro: 11.5, carb: 56.0, fat: 17.5 },
-      { keywords: ['雞肉飯', '火雞肉飯'], name: '火雞肉飯 (小碗)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 385, pro: 15.5, carb: 55.0, fat: 11.0 },
-      { keywords: ['控肉飯', '爌肉飯'], name: '控肉飯 (1碗)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 680, pro: 23.0, carb: 66.0, fat: 35.5 },
-      { keywords: ['紅燒牛肉麵', '牛肉麵'], name: '紅燒牛肉麵 (1碗)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 640, pro: 32.0, carb: 76.0, fat: 22.5 },
-      { keywords: ['清燉牛肉麵'], name: '清燉牛肉麵 (1碗)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 530, pro: 31.0, carb: 72.0, fat: 12.5 },
-      { keywords: ['陽春麵', '乾麵', '意麵', '麻醬麵'], name: '陽春湯麵 / 乾麵 (1碗)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 410, pro: 12.5, carb: 62.0, fat: 12.0 },
-      { keywords: ['餛飩湯', '扁食湯'], name: '餛飩湯 (6顆)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 230, pro: 11.5, carb: 21.0, fat: 11.0 },
-      { keywords: ['滷雞腿', '白斬雞腿', '油雞腿', '雞腿'], name: '滷雞腿 / 油雞腿 (1支 150g)', unitType: 'piece', baseUnitLabel: '1支', cal: 310, pro: 26.0, carb: 3.0, fat: 21.0 },
-      { keywords: ['滷排骨', '炸排骨', '排骨'], name: '便當排骨主菜 (1片)', unitType: 'piece', baseUnitLabel: '1片', cal: 320, pro: 24.0, carb: 12.0, fat: 19.5 },
-      { keywords: ['燙青菜', '炒青菜', '空心菜', '地瓜葉', '高麗菜', '花椰菜', '青菜'], name: '燙青菜 / 炒時蔬 (150g)', unitType: 'gram', baseGrams: 150, baseUnitLabel: '150g', cal: 85, pro: 2.4, carb: 7.5, fat: 4.8 },
-      { keywords: ['糙米飯', '紫米飯', '五穀飯'], name: '糙米 / 五穀飯 (1碗 200g)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 265, pro: 5.8, carb: 57.0, fat: 1.5 },
-      { keywords: ['白飯', '米飯', '飯'], name: '白飯 (1碗 200g)', unitType: 'bowl', baseUnitLabel: '1碗', cal: 280, pro: 5.2, carb: 62.0, fat: 0.6 },
-      { keywords: ['嫩豆腐', '板豆腐', '涼拌豆腐', '滷豆腐', '豆腐'], name: '板豆腐 / 滷豆腐 (150g)', unitType: 'gram', baseGrams: 150, baseUnitLabel: '150g', cal: 95, pro: 9.5, carb: 3.2, fat: 5.0 },
-      { keywords: ['豆干', '滷豆干'], name: '滷豆干 (2片 80g)', unitType: 'piece', baseUnitLabel: '1份', cal: 115, pro: 11.5, carb: 3.5, fat: 6.2 },
-      { keywords: ['海帶', '滷海帶'], name: '滷海帶結 (2個)', unitType: 'piece', baseUnitLabel: '1份', cal: 30, pro: 1.2, carb: 4.5, fat: 0.8 },
-      { keywords: ['嘴邊肉', '肝連肉', '隔間肉'], name: '黑白切嘴邊肉 / 肝連 (100g)', unitType: 'gram', baseGrams: 100, baseUnitLabel: '100g', cal: 175, pro: 20.5, carb: 1.0, fat: 9.8 },
-      { keywords: ['鮭魚', '煎鮭魚', '烤鮭魚'], name: '乾煎鮭魚排 (120g)', unitType: 'gram', baseGrams: 120, baseUnitLabel: '120g', cal: 255, pro: 24.5, carb: 0.0, fat: 17.2 },
-      { keywords: ['鯖魚', '烤鯖魚', '煎鯖魚'], name: '烤鯖魚半片 (120g)', unitType: 'gram', baseGrams: 120, baseUnitLabel: '120g', cal: 260, pro: 23.5, carb: 0.5, fat: 18.0 },
-      { keywords: ['吳郭魚', '台灣鯛', '鯛魚片', '鱸魚'], name: '清蒸 / 乾煎鯛魚或鱸魚 (120g)', unitType: 'gram', baseGrams: 120, baseUnitLabel: '120g', cal: 145, pro: 24.0, carb: 0.0, fat: 5.0 },
-      { keywords: ['香蕉'], name: '香蕉 (1根中等 120g)', unitType: 'piece', baseUnitLabel: '1根', cal: 105, pro: 1.3, carb: 27.0, fat: 0.4 },
-      { keywords: ['芭樂'], name: '芭樂 (半顆 150g)', unitType: 'gram', baseGrams: 150, baseUnitLabel: '150g', cal: 58, pro: 1.2, carb: 14.5, fat: 0.3 },
-      { keywords: ['蘋果'], name: '蘋果 (1顆中等 180g)', unitType: 'piece', baseUnitLabel: '1顆', cal: 95, pro: 0.5, carb: 25.0, fat: 0.3 },
-      { keywords: ['奇異果'], name: '奇異果 (1顆 85g)', unitType: 'piece', baseUnitLabel: '1顆', cal: 52, pro: 0.9, carb: 12.5, fat: 0.4 },
-      { keywords: ['大燕麥片', '燕麥片', '燕麥'], name: '純大燕麥片 (40g)', unitType: 'gram', baseGrams: 40, baseUnitLabel: '40g', cal: 150, pro: 5.2, carb: 26.5, fat: 2.6 },
-    ];
-
-    let profile = JSON.parse(localStorage.getItem(STORAGE_KEY_PROFILE)) || { ...defaultProfile };
-    let recordsByDate = JSON.parse(localStorage.getItem(STORAGE_KEY_LOGS)) || {};
-    let habitsState = JSON.parse(localStorage.getItem(STORAGE_KEY_HABITS)) || {};
-    let waterState = JSON.parse(localStorage.getItem(STORAGE_KEY_WATER)) || {};
+    let profile = { ...defaultProfile, ...safeLoadJSON(STORAGE_KEY_PROFILE, {}) };
+    let recordsByDate = safeLoadJSON(STORAGE_KEY_LOGS, {});
+    let habitsState = safeLoadJSON(STORAGE_KEY_HABITS, {});
+    let waterState = safeLoadJSON(STORAGE_KEY_WATER, {});
 
     let systemTodayStr = getLocalTodayStr();
     let currentDate = systemTodayStr;
     let activeTab = 'today';
     let selectedQuickMeal = '早餐';
     let selectedQuickCategory = 'protein';
+    let currentAiMode = 'photo';
     let uploadedPhotoBase64 = null;
     let uploadedPhotoMime = 'image/jpeg';
+    let uploadedOcrBase64 = null;
+    let uploadedOcrMime = 'image/jpeg';
+    let uploadedOcrDataUrl = null;
     let detectedMealItems = [];
     let currentEditingLogId = null;
     let editLogOriginalSnapshot = null;
     let lastAddedRecordId = null;
+    let isCommittingDetected = false;
+
+    function getDayLogs(dateStr) {
+      if (!Array.isArray(recordsByDate[dateStr])) {
+        recordsByDate[dateStr] = [];
+      }
+      return recordsByDate[dateStr];
+    }
+
+    function saveLogs() {
+      safeSaveJSON(STORAGE_KEY_LOGS, recordsByDate);
+    }
+
+    function formatDisplayDate(dateStr) {
+      return String(dateStr || '').replace(/-/g, '/');
+    }
+
+    function selectDate(dateStr) {
+      if (!dateStr) return;
+      currentDate = dateStr;
+      const picker = document.getElementById('datePicker');
+      if (picker) picker.value = currentDate;
+      renderAll();
+    }
+
+    function changeDate(deltaDays) {
+      const [y, m, d] = currentDate.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + deltaDays);
+      const yyyy = dt.getFullYear();
+      const mm = String(dt.getMonth() + 1).padStart(2, '0');
+      const dd = String(dt.getDate()).padStart(2, '0');
+      selectDate(`${yyyy}-${mm}-${dd}`);
+    }
+
+    function updateDateHeaderUI() {
+      systemTodayStr = getLocalTodayStr();
+      const labelEl = document.getElementById('headerDateLabel');
+      if (labelEl) labelEl.textContent = formatDisplayDate(currentDate);
+      const backBtn = document.getElementById('backToTodayBtn');
+      if (backBtn) {
+        if (currentDate !== systemTodayStr) {
+          backBtn.classList.remove('hidden');
+        } else {
+          backBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      ['today', 'planner', 'trends'].forEach((t) => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tabBtn-${t}`);
+        if (view) {
+          if (t === tabName) view.classList.remove('hidden');
+          else view.classList.add('hidden');
+        }
+        if (btn) {
+          if (t === tabName) {
+            btn.className = 'tab-btn py-2.5 px-1.5 rounded-xl text-xs font-bold transition-all bg-white text-ink shadow-sm';
+          } else {
+            btn.className = 'tab-btn py-2.5 px-1.5 rounded-xl text-xs font-bold transition-all text-inkMuted hover:text-ink';
+          }
+        }
+      });
+      if (tabName === 'planner') renderPlannerView();
+      if (tabName === 'trends') renderTrendsView();
+    }
+
+    function calculateDaySummary(dateStr) {
+      const logs = getDayLogs(dateStr);
+      let foodCal = 0;
+      let exerciseCal = 0;
+      let pro = 0;
+      let carb = 0;
+      let fat = 0;
+      const byMeal = { '早餐': 0, '午餐': 0, '晚餐': 0, '點心': 0 };
+
+      logs.forEach((item) => {
+        const calNum = Number(item.cal) || 0;
+        if (item.meal === '運動' || calNum < 0) {
+          exerciseCal += Math.abs(calNum);
+        } else {
+          foodCal += calNum;
+          if (Object.prototype.hasOwnProperty.call(byMeal, item.meal)) {
+            byMeal[item.meal] += calNum;
+          } else {
+            byMeal['點心'] += calNum;
+          }
+        }
+        pro += Number(item.pro) || 0;
+        carb += Number(item.carb) || 0;
+        fat += Number(item.fat) || 0;
+      });
+
+      const netCal = Math.round(foodCal - exerciseCal);
+      return {
+        foodCal: Math.round(foodCal),
+        exerciseCal: Math.round(exerciseCal),
+        netCal,
+        pro: Number(pro.toFixed(1)),
+        carb: Number(carb.toFixed(1)),
+        fat: Number(fat.toFixed(1)),
+        byMeal,
+      };
+    }
+
+    function renderAll() {
+      try {
+        updateDateHeaderUI();
+        document.getElementById('profileHeight').textContent = profile.height;
+        document.getElementById('profileWeight').textContent = profile.weight;
+        document.getElementById('targetCalMin').textContent = Number(profile.calMin).toLocaleString();
+        document.getElementById('targetCalMax').textContent = Number(profile.calMax).toLocaleString();
+        document.getElementById('targetProMin').textContent = profile.proMin;
+        document.getElementById('targetProMax').textContent = profile.proMax;
+        document.getElementById('proTargetLabel').textContent = `${profile.proMin}–${profile.proMax}`;
+        document.getElementById('chartCapLabel').textContent = Number(profile.calMax).toLocaleString();
+        document.getElementById('netCaloriesTargetText').textContent =
+          `/ ${Number(profile.calMin).toLocaleString()}–${Number(profile.calMax).toLocaleString()} kcal`;
+
+        const sum = calculateDaySummary(currentDate);
+        const remCap = profile.calMax - sum.netCal;
+
+        document.getElementById('netCaloriesDisplay').textContent = sum.netCal.toLocaleString();
+        document.getElementById('foodCaloriesDisplay').textContent = `${sum.foodCal.toLocaleString()} kcal`;
+        document.getElementById('exerciseCaloriesDisplay').textContent = `-${sum.exerciseCal.toLocaleString()} kcal`;
+        document.getElementById('remainingCaloriesDisplay').textContent = `${remCap.toLocaleString()} kcal`;
+
+        const badge = document.getElementById('calorieStatusBadge');
+        if (sum.netCal === 0) {
+          badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-sageLight text-sageDark';
+          badge.textContent = '尚餘充足額度';
+        } else if (sum.netCal < profile.calMin) {
+          badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-sageLight text-sageDark';
+          badge.textContent = `距下限差 ${profile.calMin - sum.netCal} kcal`;
+        } else if (sum.netCal <= profile.calMax) {
+          badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-sageDark text-white';
+          badge.textContent = '落在黃金赤字區間';
+        } else {
+          badge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-terracottaLight text-terracotta';
+          badge.textContent = `超出上限 +${sum.netCal - profile.calMax} kcal`;
+        }
+
+        document.getElementById('proTotalDisplay').textContent = sum.pro.toFixed(1);
+        const proPct = Math.min(100, Math.max(0, (sum.pro / profile.proMax) * 100));
+        document.getElementById('proProgressBar').style.width = `${proPct}%`;
+        const proHint = document.getElementById('proRemainingHint');
+        if (sum.pro < profile.proMin) {
+          proHint.textContent = `距離低標 ${profile.proMin}g 還差 ${(profile.proMin - sum.pro).toFixed(1)}g`;
+        } else if (sum.pro <= profile.proMax) {
+          proHint.textContent = `✅ 已達蛋白質目標區間（${profile.proMin}–${profile.proMax}g）`;
+        } else {
+          proHint.textContent = `已超過上限 ${(sum.pro - profile.proMax).toFixed(1)}g`;
+        }
+
+        document.getElementById('carbTotalDisplay').textContent = sum.carb.toFixed(1);
+        const carbPct = Math.min(100, Math.max(0, (sum.carb / profile.carbTarget) * 100));
+        document.getElementById('carbProgressBar').style.width = `${carbPct}%`;
+
+        const alertBanner = document.getElementById('carbAlertBanner');
+        if (sum.carb >= profile.carbAlertThreshold) {
+          document.getElementById('alertCarbVal').textContent = sum.carb.toFixed(1);
+          alertBanner.classList.remove('hidden');
+        } else {
+          alertBanner.classList.add('hidden');
+        }
+
+        document.getElementById('fatTotalDisplay').textContent = sum.fat.toFixed(1);
+        const fatPct = Math.min(100, Math.max(0, (sum.fat / profile.fatTarget) * 100));
+        document.getElementById('fatProgressBar').style.width = `${fatPct}%`;
+
+        document.getElementById('stickySummaryLine').textContent =
+          `食物 ${sum.foodCal} · 運動 -${sum.exerciseCal} · 淨攝取 ${sum.netCal} kcal ｜ P: ${sum.pro}g / C: ${sum.carb}g / F: ${sum.fat}g`;
+
+        renderTodayLogs();
+        renderMealBarChart(sum);
+        renderMacroDonutChart(sum);
+        if (activeTab === 'planner') renderPlannerView();
+        if (activeTab === 'trends') renderTrendsView();
+      } catch (err) {
+        showToast('畫面更新時發生異常，已保留您的紀錄');
+      }
+    }
 
     // =========================================================================
-    // 3. 初始化與跨日自動偵測
+    // 4. 初始化與跨日自動偵測
     // =========================================================================
     function initApp() {
       systemTodayStr = getLocalTodayStr();
@@ -1015,7 +1212,7 @@
     window.addEventListener('focus', checkDayRollover);
 
     // =========================================================================
-    // 4. 全域事件委派綁定
+    // 5. 全域事件委派綁定
     // =========================================================================
     function bindGlobalEvents() {
       document.getElementById('datePicker').addEventListener('change', (e) => {
@@ -1023,103 +1220,148 @@
       });
 
       document.getElementById('mealPhotoInput').addEventListener('change', handlePhotoSelect);
+      document.getElementById('ocrScreenshotInput').addEventListener('change', handleOcrScreenshotSelect);
       document.getElementById('editLogMeal').addEventListener('change', onEditLogMealChange);
 
+      document.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (!file) continue;
+            if (currentAiMode === 'ocr') {
+              loadOcrImageFile(file);
+              showToast('📋 已貼上營養資訊截圖，點擊「自動讀取截圖數值」即可辨識');
+            } else {
+              switchAiInputMode('ocr');
+              loadOcrImageFile(file);
+              showToast('📋 已自動切換至「營養截圖代入」並載入截圖');
+            }
+            break;
+          }
+        }
+      });
+
+      let lastHandledActionTs = 0;
       document.addEventListener('click', (e) => {
         const actionEl = e.target.closest('[data-action]');
         if (!actionEl) return;
 
+        const now = Date.now();
+        if (now - lastHandledActionTs < 180 && actionEl.dataset.action === 'commit-detected-items') {
+          return;
+        }
+        lastHandledActionTs = now;
+
         const action = actionEl.dataset.action;
 
-        switch (action) {
-          case 'go-today':
-            selectDate(getLocalTodayStr());
-            showToast('📅 已回到今日紀錄');
-            break;
-          case 'prev-date':
-            changeDate(-1);
-            break;
-          case 'next-date':
-            changeDate(1);
-            break;
-          case 'open-profile-modal':
-            openProfileModal();
-            break;
-          case 'close-profile-modal':
-            closeProfileModal();
-            break;
-          case 'save-profile-modal':
-            saveProfileModal();
-            break;
-          case 'switch-tab':
-            switchTab(actionEl.dataset.tab);
-            break;
-          case 'switch-ai-mode':
-            switchAiInputMode(actionEl.dataset.mode);
-            break;
-          case 'clear-photo':
-            clearSelectedPhoto();
-            break;
-          case 'analyze-photo':
-            analyzeMealPhoto();
-            break;
-          case 'fill-food-query':
-            fillFoodQuery(actionEl.dataset.query);
-            break;
-          case 'analyze-food-text':
-            analyzeFoodByName();
-            break;
-          case 'set-all-ratio':
-            setAllDetectedRatio(Number(actionEl.dataset.ratio));
-            break;
-          case 'remove-detected-item':
-            removeDetectedItem(Number(actionEl.dataset.idx));
-            break;
-          case 'commit-detected-items':
-            commitDetectedItems();
-            break;
-          case 'select-quick-meal':
-            selectQuickMeal(actionEl.dataset.meal);
-            break;
-          case 'select-quick-cat':
-            selectQuickCategory(actionEl.dataset.cat);
-            break;
-          case 'add-preset-item':
-            addPresetItem(actionEl.dataset.cat, Number(actionEl.dataset.idx));
-            break;
-          case 'add-custom-entry':
-            addCustomEntry();
-            break;
-          case 'clear-today-logs':
-            clearTodayLogs();
-            break;
-          case 'open-edit-log':
-            openEditLogModal(actionEl.dataset.id);
-            break;
-          case 'close-edit-modal':
-            closeEditLogModal();
-            break;
-          case 'scale-edit-log':
-            scaleEditLogValues(Number(actionEl.dataset.factor));
-            break;
-          case 'save-edited-log':
-            saveEditedLog();
-            break;
-          case 'delete-log-item':
-            deleteLogItem(actionEl.dataset.id);
-            break;
-          case 'apply-recommended-meal':
-            applyRecommendedMeal(Number(actionEl.dataset.recIdx));
-            break;
-          case 'add-water':
-            addWater(Number(actionEl.dataset.ml));
-            break;
-          case 'reset-water':
-            resetWater();
-            break;
-          case 'copy-daily-report':
-            copyDailyReport();
-            break;
+        try {
+          switch (action) {
+            case 'go-today':
+              selectDate(getLocalTodayStr());
+              showToast('📅 已回到今日紀錄');
+              break;
+            case 'prev-date':
+              changeDate(-1);
+              break;
+            case 'next-date':
+              changeDate(1);
+              break;
+            case 'open-profile-modal':
+              openProfileModal();
+              break;
+            case 'close-profile-modal':
+              closeProfileModal();
+              break;
+            case 'save-profile-modal':
+              saveProfileModal();
+              break;
+            case 'switch-tab':
+              switchTab(actionEl.dataset.tab);
+              break;
+            case 'switch-ai-mode':
+              switchAiInputMode(actionEl.dataset.mode);
+              break;
+            case 'clear-photo':
+              clearSelectedPhoto();
+              break;
+            case 'analyze-photo':
+              analyzeMealPhoto();
+              break;
+            case 'clear-ocr-screenshot':
+              clearOcrScreenshot();
+              break;
+            case 'analyze-ocr-screenshot':
+              analyzeOcrScreenshot();
+              break;
+            case 'parse-pasted-nutrition':
+              parsePastedNutritionText();
+              break;
+            case 'fill-food-query':
+              fillFoodQuery(actionEl.dataset.query);
+              break;
+            case 'analyze-food-text':
+              analyzeFoodByName();
+              break;
+            case 'set-all-ratio':
+              setAllDetectedRatio(Number(actionEl.dataset.ratio));
+              break;
+            case 'remove-detected-item':
+              removeDetectedItem(Number(actionEl.dataset.idx));
+              break;
+            case 'commit-detected-items':
+              commitDetectedItems();
+              break;
+            case 'select-quick-meal':
+              selectQuickMeal(actionEl.dataset.meal);
+              break;
+            case 'select-quick-cat':
+              selectQuickCategory(actionEl.dataset.cat);
+              break;
+            case 'add-preset-item':
+              addPresetItem(actionEl.dataset.cat, Number(actionEl.dataset.idx));
+              break;
+            case 'delete-saved-preset':
+              e.stopPropagation();
+              deleteSavedPreset(Number(actionEl.dataset.idx));
+              break;
+            case 'add-custom-entry':
+              addCustomEntry();
+              break;
+            case 'clear-today-logs':
+              clearTodayLogs();
+              break;
+            case 'open-edit-log':
+              openEditLogModal(actionEl.dataset.id);
+              break;
+            case 'close-edit-modal':
+              closeEditLogModal();
+              break;
+            case 'scale-edit-log':
+              scaleEditLogValues(Number(actionEl.dataset.factor));
+              break;
+            case 'save-edited-log':
+              saveEditedLog();
+              break;
+            case 'delete-log-item':
+              deleteLogItem(actionEl.dataset.id);
+              break;
+            case 'apply-recommended-meal':
+              applyRecommendedMeal(Number(actionEl.dataset.recIdx));
+              break;
+            case 'add-water':
+              addWater(Number(actionEl.dataset.ml));
+              break;
+            case 'reset-water':
+              resetWater();
+              break;
+            case 'copy-daily-report':
+              copyDailyReport();
+              break;
+          }
+        } catch (err) {
+          showToast('操作時發生錯誤，請再點一次');
         }
       });
 
@@ -1144,197 +1386,284 @@
     }
 
     // =========================================================================
-    // 5. 核心計算與全域重繪引擎 renderAll()
+    // 6. 三模式精算邏輯（📸 拍照辨識 / 📄 營養截圖代入 / ✍️ 品名查詢）
     // =========================================================================
-    function formatDisplayDate(dateStr) {
-      return dateStr.replace(/-/g, '/');
-    }
-
-    function changeDate(offsetDays) {
-      const [y, m, d] = currentDate.split('-').map(Number);
-      const dt = new Date(y, m - 1, d);
-      dt.setDate(dt.getDate() + offsetDays);
-      const yyyy = dt.getFullYear();
-      const mm = String(dt.getMonth() + 1).padStart(2, '0');
-      const dd = String(dt.getDate()).padStart(2, '0');
-      selectDate(`${yyyy}-${mm}-${dd}`);
-    }
-
-    function selectDate(newDate) {
-      if (!newDate) return;
-      currentDate = newDate;
-      document.getElementById('datePicker').value = currentDate;
-      renderAll();
-    }
-
-    function getDayLogs(dateStr = currentDate) {
-      if (!recordsByDate[dateStr]) recordsByDate[dateStr] = [];
-      return recordsByDate[dateStr];
-    }
-
-    function saveLogs() {
-      localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(recordsByDate));
-    }
-
-    function calculateDaySummary(dateStr = currentDate) {
-      const logs = getDayLogs(dateStr);
-      let foodCal = 0;
-      let exerciseCal = 0;
-      let pro = 0;
-      let carb = 0;
-      let fat = 0;
-      const byMeal = { '早餐': 0, '午餐': 0, '晚餐': 0, '點心': 0 };
-
-      logs.forEach((item) => {
-        const c = Number(item.cal) || 0;
-        if (item.meal === '運動' || c < 0) {
-          exerciseCal += Math.abs(c);
+    function switchAiInputMode(mode) {
+      currentAiMode = mode;
+      const modes = ['photo', 'ocr', 'text'];
+      modes.forEach((m) => {
+        const btn = document.getElementById(`aiModeBtn-${m}`);
+        const panel = document.getElementById(`aiPanel-${m}`);
+        if (m === mode) {
+          btn.className = 'py-2 px-1.5 rounded-xl text-[11px] font-extrabold bg-white text-ink shadow-xs transition leading-tight';
+          panel.classList.remove('hidden');
         } else {
-          foodCal += c;
-          pro += Number(item.pro) || 0;
-          carb += Number(item.carb) || 0;
-          fat += Number(item.fat) || 0;
-          if (Object.prototype.hasOwnProperty.call(byMeal, item.meal)) {
-            byMeal[item.meal] += c;
-          }
+          btn.className = 'py-2 px-1.5 rounded-xl text-[11px] font-bold text-inkMuted hover:text-ink transition leading-tight';
+          panel.classList.add('hidden');
         }
       });
+    }
 
-      const netCal = Math.round(foodCal - exerciseCal);
+    function handleOcrScreenshotSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      loadOcrImageFile(file);
+    }
+
+    function loadOcrImageFile(file) {
+      uploadedOcrMime = file.type || 'image/jpeg';
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const dataUrl = e.target.result;
+        uploadedOcrDataUrl = dataUrl;
+        uploadedOcrBase64 = dataUrl.split(',')[1];
+        document.getElementById('ocrPreviewImg').src = dataUrl;
+        document.getElementById('ocrPreviewWrapper').classList.remove('hidden');
+        document.getElementById('analyzeOcrBtn').disabled = false;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearOcrScreenshot() {
+      uploadedOcrBase64 = null;
+      uploadedOcrDataUrl = null;
+      document.getElementById('ocrScreenshotInput').value = '';
+      document.getElementById('ocrPreviewWrapper').classList.add('hidden');
+      document.getElementById('analyzeOcrBtn').disabled = true;
+    }
+
+    async function analyzeOcrScreenshot() {
+      if (!uploadedOcrBase64 || !uploadedOcrDataUrl) {
+        showToast('請先上傳或貼上營養資訊截圖');
+        return;
+      }
+
+      const loadingBox = document.getElementById('aiLoadingBox');
+      const loadingText = document.getElementById('aiLoadingText');
+      const resultsBox = document.getElementById('aiResultsContainer');
+      const ocrBtn = document.getElementById('analyzeOcrBtn');
+
+      loadingText.textContent = '🔍 正在辨識截圖中的品名與營養成分表...';
+      loadingBox.classList.remove('hidden');
+      resultsBox.classList.add('hidden');
+      ocrBtn.disabled = true;
+
+      let extractedItem = null;
+      const apiKey = '';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const prompt = `你是一位專業「台灣註冊營養師」。請讀取這張食物營養資訊截圖（可能是 Google 搜尋營養結果，或食品包裝背面的營養標示表），精準萃取出：
+1. name：食物完整品名（包含份量單位，例如「八方雲集玉米濃湯 (1份/約300g)」）。
+2. fullCal：每份熱量 (kcal)。若截圖顯示區間（如 190.8~192 大卡），請取中間值（如 191）。
+3. fullPro：每份蛋白質 (g)。
+4. fullCarb：每份碳水化合物 (g)。
+5. fullFat：每份脂肪 (g)。
+6. sourceNote：簡短標註讀取到的基準（例如「📄 截圖讀取：每份 300g 基準」）。`;
+
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: uploadedOcrMime,
+                  data: uploadedOcrBase64,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              fullCal: { type: 'NUMBER' },
+              fullPro: { type: 'NUMBER' },
+              fullCarb: { type: 'NUMBER' },
+              fullFat: { type: 'NUMBER' },
+              sourceNote: { type: 'STRING' },
+            },
+            required: ['name', 'fullCal', 'fullPro', 'fullCarb', 'fullFat', 'sourceNote'],
+          },
+        },
+      };
+
+      try {
+        const response = await fetchWithRetry(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }, 1);
+        const result = await response.json();
+        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (rawText) {
+          const parsed = JSON.parse(rawText);
+          if (parsed && parsed.name) {
+            extractedItem = {
+              ...parsed,
+              sourceType: 'ocr-ai',
+              sourceNote: parsed.sourceNote || '✨ 截圖營養資訊精準讀取',
+            };
+          }
+        }
+      } catch (err) {
+        extractedItem = null;
+      }
+
+      if (!extractedItem) {
+        try {
+          if (typeof Tesseract === 'undefined') {
+            throw new Error('OCR 模組尚未載入');
+          }
+          loadingText.textContent = '🔍 正在離線辨識截圖文字（首次載入繁中字庫約需 3～6 秒）...';
+          const ocrRes = await Tesseract.recognize(uploadedOcrDataUrl, 'chi_tra+eng', {
+            logger: (m) => {
+              if (m.status === 'recognizing text') {
+                const pct = Math.round((m.progress || 0) * 100);
+                loadingText.textContent = `🔍 正在讀取截圖營養數字... ${pct}%`;
+              }
+            },
+          });
+          const recognizedText = ocrRes?.data?.text || '';
+          extractedItem = parseNutritionTextBlock(recognizedText, '📄 截圖離線 OCR 讀取');
+        } catch (ocrErr) {
+          loadingBox.classList.add('hidden');
+          ocrBtn.disabled = false;
+          showToast('截圖文字辨識失敗，請展開下方「貼上查詢文字」貼上文字解析');
+          return;
+        }
+      }
+
+      loadingBox.classList.add('hidden');
+      ocrBtn.disabled = false;
+
+      if (extractedItem) {
+        applyExtractedNutritionToCard(extractedItem);
+        document.getElementById('saveDetectedToPresetsCheck').checked = true;
+        showToast('✨ 已自動代入截圖營養資訊！可微調比例並順便存進常用清單');
+      }
+    }
+
+    function parsePastedNutritionText() {
+      const rawText = document.getElementById('ocrPasteTextInput').value.trim();
+      if (!rawText) {
+        showToast('請先貼上營養資訊文字');
+        return;
+      }
+      const extracted = parseNutritionTextBlock(rawText, '📋 文字貼上自動解析');
+      applyExtractedNutritionToCard(extracted);
+      document.getElementById('saveDetectedToPresetsCheck').checked = true;
+      showToast('✨ 已從貼上文字解析出營養資訊！');
+    }
+
+    function parseNutritionTextBlock(text, defaultBadge) {
+      const normalized = text
+        .replace(/：/g, ':')
+        .replace(/～/g, '~')
+        .replace(/－/g, '-')
+        .replace(/公克/g, 'g')
+        .replace(/大卡/g, 'kcal');
+
+      const lines = normalized
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      let detectedName = '截圖辨識餐點';
+      for (const line of lines) {
+        const searchTitleMatch = line.match(/^([^\s:：]{2,24}?)(?:的)?(?:營養資訊|營養成分|熱量|卡路里)/);
+        if (searchTitleMatch && searchTitleMatch[1] && !/^(參考|飲食|提醒|查詢|搜尋|google)$/i.test(searchTitleMatch[1])) {
+          detectedName = searchTitleMatch[1].trim();
+          break;
+        }
+      }
+      if (detectedName === '截圖辨識餐點') {
+        for (const line of lines) {
+          if (
+            line.length >= 2 &&
+            line.length <= 28 &&
+            !/google\.com|http|提出問題|營養成分參考|飲食與飲控|搜尋|熱量|蛋白質|碳水|脂肪|每一份量|本包裝含|\d{2}:\d{2}/i.test(line)
+          ) {
+            detectedName = line.replace(/[|｜•·]/g, '').trim();
+            break;
+          }
+        }
+      }
+
+      function extractNumberOrRange(regex) {
+        const m = normalized.match(regex);
+        if (!m) return null;
+        const n1 = parseFloat(m[1]);
+        const n2 = m[2] ? parseFloat(m[2]) : null;
+        if (!Number.isNaN(n1) && n2 !== null && !Number.isNaN(n2)) {
+          return (n1 + n2) / 2;
+        }
+        return Number.isNaN(n1) ? null : n1;
+      }
+
+      const cal =
+        extractNumberOrRange(/熱量[^\d\n]{0,12}(\d+(?:\.\d+)?)\s*(?:[~-]\s*(\d+(?:\.\d+)?))?\s*kcal/i) ??
+        extractNumberOrRange(/(\d+(?:\.\d+)?)\s*(?:[~-]\s*(\d+(?:\.\d+)?))?\s*kcal\s*\/\s*份/i) ??
+        extractNumberOrRange(/熱量[^\d\n]{0,10}(\d+(?:\.\d+)?)/i);
+
+      const pro =
+        extractNumberOrRange(/(?:蛋白質|Protein)[^\d\n]{0,12}(\d+(?:\.\d+)?)\s*(?:[~-]\s*(\d+(?:\.\d+)?))?\s*g?/i);
+
+      const carb =
+        extractNumberOrRange(/(?:碳水化合物|總碳水|碳水|Carbohydrate)[^\d\n]{0,12}(\d+(?:\.\d+)?)\s*(?:[~-]\s*(\d+(?:\.\d+)?))?\s*g?/i);
+
+      const fat =
+        extractNumberOrRange(/(?:脂肪|總脂肪|Fat)[^\d\n]{0,12}(\d+(?:\.\d+)?)\s*(?:[~-]\s*(\d+(?:\.\d+)?))?\s*g?/i);
+
+      const servingsMatch = normalized.match(/本包裝含\s*(\d+(?:\.\d+)?)\s*份/);
+      let note = defaultBadge;
+      if (servingsMatch) {
+        note += `（包裝含 ${servingsMatch[1]} 份，可依實吃比例調整「吃了 %」）`;
+      }
+
+      const finalCal = cal !== null ? Math.round(cal) : 0;
+      const finalPro = pro !== null ? Number(pro.toFixed(1)) : 0;
+      const finalCarb = carb !== null ? Number(carb.toFixed(1)) : 0;
+      const finalFat = fat !== null ? Number(fat.toFixed(1)) : 0;
+
+      if (finalCal === 0 && finalPro === 0 && finalCarb === 0 && finalFat === 0) {
+        note = '⚠️ 截圖文字較模糊，請直接於下方格子填入或微調數值';
+      }
+
       return {
-        foodCal: Math.round(foodCal),
-        exerciseCal: Math.round(exerciseCal),
-        netCal,
-        pro: Number(pro.toFixed(1)),
-        carb: Number(carb.toFixed(1)),
-        fat: Number(fat.toFixed(1)),
-        byMeal,
+        name: detectedName,
+        fullCal: finalCal,
+        fullPro: finalPro,
+        fullCarb: finalCarb,
+        fullFat: finalFat,
+        sourceType: finalCal > 0 ? 'ocr' : 'est',
+        sourceNote: note,
       };
     }
 
-    function updateDateHeaderUI() {
-      const todayStr = getLocalTodayStr();
-      document.getElementById('headerDateLabel').textContent = formatDisplayDate(currentDate);
-      const backBtn = document.getElementById('backToTodayBtn');
-      if (currentDate !== todayStr) {
-        backBtn.classList.remove('hidden');
-      } else {
-        backBtn.classList.add('hidden');
-      }
-    }
-
-    function renderAll() {
-      updateDateHeaderUI();
-
-      document.getElementById('profileHeight').textContent = profile.height;
-      document.getElementById('profileWeight').textContent = profile.weight;
-      document.getElementById('targetCalMin').textContent = profile.calMin.toLocaleString();
-      document.getElementById('targetCalMax').textContent = profile.calMax.toLocaleString();
-      document.getElementById('targetProMin').textContent = profile.proMin;
-      document.getElementById('targetProMax').textContent = profile.proMax;
-      document.getElementById('netCaloriesTargetText').textContent =
-        `/ ${profile.calMin.toLocaleString()}–${profile.calMax.toLocaleString()} kcal`;
-      document.getElementById('proTargetLabel').textContent = `${profile.proMin}–${profile.proMax}`;
-      document.getElementById('chartCapLabel').textContent = profile.calMax.toLocaleString();
-
-      const sum = calculateDaySummary(currentDate);
-      const remCal = profile.calMax - sum.netCal;
-
-      document.getElementById('netCaloriesDisplay').textContent = sum.netCal.toLocaleString();
-      document.getElementById('foodCaloriesDisplay').textContent = `${sum.foodCal.toLocaleString()} kcal`;
-      document.getElementById('exerciseCaloriesDisplay').textContent = `-${sum.exerciseCal.toLocaleString()} kcal`;
-      document.getElementById('remainingCaloriesDisplay').textContent = `${remCal.toLocaleString()} kcal`;
-
-      const statusBadge = document.getElementById('calorieStatusBadge');
-      if (sum.netCal === 0) {
-        statusBadge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-sageLight text-sageDark';
-        statusBadge.textContent = '尚餘充足額度';
-      } else if (sum.netCal < profile.calMin) {
-        statusBadge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-sageLight text-sageDark';
-        statusBadge.textContent = `距低標還差 ${profile.calMin - sum.netCal} kcal`;
-      } else if (sum.netCal <= profile.calMax) {
-        statusBadge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-sageDark text-white';
-        statusBadge.textContent = '✨ 落在減脂黃金區間';
-      } else {
-        statusBadge.className = 'px-3 py-1.5 rounded-full text-xs font-bold bg-terracottaLight text-terracotta';
-        statusBadge.textContent = `超出上限 ${sum.netCal - profile.calMax} kcal`;
-      }
-
-      document.getElementById('proTotalDisplay').textContent = sum.pro.toFixed(1);
-      const proPct = Math.min(100, (sum.pro / profile.proMax) * 100);
-      document.getElementById('proProgressBar').style.width = `${proPct}%`;
-      const proGap = profile.proMin - sum.pro;
-      document.getElementById('proRemainingHint').textContent =
-        proGap > 0
-          ? `距離低標 ${profile.proMin}g 還差 ${proGap.toFixed(1)}g`
-          : `✅ 已達蛋白質低標（${sum.pro.toFixed(1)}g / ${profile.proMin}–${profile.proMax}g）`;
-
-      document.getElementById('carbTotalDisplay').textContent = sum.carb.toFixed(1);
-      const carbPct = Math.min(100, (sum.carb / profile.carbTarget) * 100);
-      document.getElementById('carbProgressBar').style.width = `${carbPct}%`;
-
-      document.getElementById('fatTotalDisplay').textContent = sum.fat.toFixed(1);
-      const fatPct = Math.min(100, (sum.fat / profile.fatTarget) * 100);
-      document.getElementById('fatProgressBar').style.width = `${fatPct}%`;
-
-      const carbAlertBanner = document.getElementById('carbAlertBanner');
-      if (sum.carb >= profile.carbAlertThreshold) {
-        document.getElementById('alertCarbVal').textContent = sum.carb.toFixed(1);
-        carbAlertBanner.classList.remove('hidden');
-      } else {
-        carbAlertBanner.classList.add('hidden');
-      }
-
-      document.getElementById('stickySummaryLine').textContent =
-        `食物 ${sum.foodCal} · 運動 -${sum.exerciseCal} · 淨攝取 ${sum.netCal} kcal ｜ P: ${sum.pro}g / C: ${sum.carb}g / F: ${sum.fat}g`;
-
-      renderTodayLogs();
-      renderMealBarChart(sum);
-      renderMacroDonutChart(sum);
-
-      if (activeTab === 'planner') renderPlannerView();
-      if (activeTab === 'trends') renderTrendsView();
-    }
-
-    function switchTab(tabName) {
-      activeTab = tabName;
-      ['today', 'planner', 'trends'].forEach((t) => {
-        const view = document.getElementById(`view-${t}`);
-        const btn = document.getElementById(`tabBtn-${t}`);
-        if (t === tabName) {
-          view.classList.remove('hidden');
-          btn.classList.add('bg-white', 'text-ink', 'shadow-sm');
-          btn.classList.remove('text-inkMuted');
-        } else {
-          view.classList.add('hidden');
-          btn.classList.remove('bg-white', 'text-ink', 'shadow-sm');
-          btn.classList.add('text-inkMuted');
-        }
-      });
-      if (tabName === 'planner') renderPlannerView();
-      if (tabName === 'trends') renderTrendsView();
-    }
-
-    // =========================================================================
-    // 6. AI 拍照辨識 & 輸入品名精算引擎（Gemini API + 150+ 台灣資料庫雙引擎）
-    // =========================================================================
-    function switchAiInputMode(mode) {
-      const photoBtn = document.getElementById('aiModeBtn-photo');
-      const textBtn = document.getElementById('aiModeBtn-text');
-      const photoPanel = document.getElementById('aiPanel-photo');
-      const textPanel = document.getElementById('aiPanel-text');
-
-      if (mode === 'photo') {
-        photoBtn.className = 'py-2 px-2 rounded-lg text-xs font-extrabold bg-white text-ink shadow-xs transition';
-        textBtn.className = 'py-2 px-2 rounded-lg text-xs font-bold text-inkMuted hover:text-ink transition';
-        photoPanel.classList.remove('hidden');
-        textPanel.classList.add('hidden');
-      } else {
-        textBtn.className = 'py-2 px-2 rounded-lg text-xs font-extrabold bg-white text-ink shadow-xs transition';
-        photoBtn.className = 'py-2 px-2 rounded-lg text-xs font-bold text-inkMuted hover:text-ink transition';
-        textPanel.classList.remove('hidden');
-        photoPanel.classList.add('hidden');
-      }
+    function applyExtractedNutritionToCard(item) {
+      detectedMealItems = [
+        {
+          id: Date.now(),
+          name: item.name,
+          fullCal: Math.round(item.fullCal),
+          fullPro: Number(Number(item.fullPro).toFixed(1)),
+          fullCarb: Number(Number(item.fullCarb).toFixed(1)),
+          fullFat: Number(Number(item.fullFat).toFixed(1)),
+          percent: 100,
+          cal: Math.round(item.fullCal),
+          pro: Number(Number(item.fullPro).toFixed(1)),
+          carb: Number(Number(item.fullCarb).toFixed(1)),
+          fat: Number(Number(item.fullFat).toFixed(1)),
+          sourceType: item.sourceType || 'ocr',
+          sourceNote: item.sourceNote || '📄 截圖營養資訊讀取',
+        },
+      ];
+      renderDetectedItems();
+      document.getElementById('aiResultsContainer').classList.remove('hidden');
     }
 
     function fillFoodQuery(sampleText) {
@@ -1343,11 +1672,6 @@
       input.focus();
     }
 
-    /**
-     * 輸入品名查詢營養素：
-     * 1) 優先呼叫 Gemini 3 Flash API (以台灣註冊營養師視角精算連鎖與外食數據)
-     * 2) 若外部離線環境 API 無法回傳，自動切換至 150+ 台灣連鎖與小吃精準資料庫 + 中文數量單位解析器
-     */
     async function analyzeFoodByName() {
       const queryText = document.getElementById('foodTextQueryInput').value.trim();
       if (!queryText) {
@@ -1372,9 +1696,9 @@
       const prompt = `你是一位專業「台灣註冊營養師 (Registered Dietitian)」。使用者輸入了以下台灣飲食描述：「${queryText}」。
 請參考台灣衛福部食品營養成分資料庫與台灣各大連鎖餐飲官方營養標示（如八方雲集、7-11、全家、麥當勞、摩斯、肯德基、手搖飲等）：
 1. 將描述拆解為個別食物品項（若輸入多項請分開列出）。
-2. 計算使用者指定數量的「整份」熱量 (fullCal, kcal)、蛋白質 (fullPro, g)、碳水化合物 (fullCarb, g)、脂肪 (fullFat, g)。例如「八方雲集招牌鍋貼10顆」單顆約 62 kcal / P 2.6g / C 6.2g / F 2.9g，10顆整份即為 620 kcal / P 26.0g / C 62.0g / F 29.0g；「八方雲集玉米濃湯」1碗約 185 kcal / P 4.2g / C 26.5g / F 6.8g。
-3. 若有「吃一半」「70%」等比例詞，設定 eatenPercent (0~100)；若無則為 100。若已經把數量算進 fullCal（例如 10 顆），eatenPercent 請設為 100。
-4. 請在 sourceNote 簡短註明計算基準（例如：八方雲集官方單顆 62kcal × 10顆）。`;
+2. 計算使用者指定數量的「整份」熱量 (fullCal, kcal)、蛋白質 (fullPro, g)、碳水化合物 (fullCarb, g)、脂肪 (fullFat, g)。
+3. 若有「吃一半」「70%」等比例詞，設定 eatenPercent (0~100)；若無則為 100。
+4. 請在 sourceNote 簡短註明計算基準。`;
 
       const payload = {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -1421,7 +1745,6 @@
         parsedItems = null;
       }
 
-      // 若在離線或 GitHub Pages 外部環境無法取得 API 回應，啟用 150+ 台灣資料庫智慧解析引擎
       if (!parsedItems || parsedItems.length === 0) {
         parsedItems = localLookupTaiwanFoods(queryText);
       }
@@ -1448,14 +1771,12 @@
 
       loadingBox.classList.add('hidden');
       queryBtn.disabled = false;
+      document.getElementById('saveDetectedToPresetsCheck').checked = false;
       renderDetectedItems();
       resultsBox.classList.remove('hidden');
       showToast('✨ 已查出營養資訊，可微調比例後加入今日紀錄');
     }
 
-    /**
-     * 解析中文數字與阿拉伯數字數量詞（例如：10顆、兩顆、十二顆、半碗、1.5份、150g、300ml）
-     */
     function parseChineseNumber(str) {
       if (!str) return null;
       const clean = str.trim();
@@ -1475,11 +1796,7 @@
       return null;
     }
 
-    /**
-     * 150+ 台灣食物資料庫智慧查詢與份量解析器
-     */
     function localLookupTaiwanFoods(rawQuery) {
-      // 特殊情境：整份便當拆解
       if (/便當/.test(rawQuery)) {
         const skinless = /去皮/.test(rawQuery);
         const halfRice = /飯.*(半|50%)|半.*飯/.test(rawQuery);
@@ -1527,7 +1844,6 @@
         ];
       }
 
-      // 依分隔符號拆分多樣食物
       const segments = rawQuery
         .split(/[+＋,，、\n]+|(?:\s+和\s+)|(?:\s+與\s+)/)
         .map((s) => s.trim())
@@ -1536,7 +1852,6 @@
       const results = [];
 
       segments.forEach((seg) => {
-        // 尋找關鍵字最長、最精準的匹配項目
         let matched = null;
         let bestKeywordLen = 0;
 
@@ -1549,7 +1864,6 @@
           }
         }
 
-        // 解析數量倍數（如：10顆、兩顆、12個、2碗、1.5杯）
         let qtyMultiplier = 1;
         let qtyNote = '';
 
@@ -1562,7 +1876,6 @@
           }
         }
 
-        // 若有明確克數或毫升數，依基準克數/毫升換算
         const gramMatch = seg.match(/(\d+(?:\.\d+)?)\s*(g|克)/i);
         const mlMatch = seg.match(/(\d+(?:\.\d+)?)\s*(ml|毫升|cc)/i);
         if (gramMatch && matched) {
@@ -1575,7 +1888,6 @@
           qtyNote = ` (${mlMatch[1]}ml 換算)`;
         }
 
-        // 解析「吃了幾成/百分比」
         let eatenPercent = 100;
         const pctMatch = seg.match(/(\d+)\s*%/);
         if (pctMatch) eatenPercent = Number(pctMatch[1]);
@@ -1598,10 +1910,6 @@
             fat = Math.max(0.5, fat - 3.5);
             cal = Math.max(25, cal - 35);
           }
-          if (/無糖/.test(seg) && /微糖|半糖/.test(matched.name)) {
-            carb = Math.max(0, carb - 15);
-            cal = Math.max(0, cal - 60);
-          }
 
           results.push({
             name: seg,
@@ -1614,7 +1922,6 @@
             sourceNote: `📚 ${matched.name} (${matched.baseUnitLabel} ${matched.cal}kcal${qtyNote})`,
           });
         } else {
-          // 找不到精確品項時，依食物類別智慧推估，並明確標示「⚠️ 離線估算值」
           let estCal = 220;
           let estPro = 12.0;
           let estCarb = 22.0;
@@ -1789,7 +2096,7 @@
           resultsBox.classList.remove('hidden');
           showToast('✨ 已依備註文字拆解營養資訊，可微調後加入');
         } else {
-          showToast('目前為離線模式無法連線視覺辨識，請切換「✍️ 輸入品名查詢」或填寫備註');
+          showToast('目前為離線模式無法連線視覺辨識，請切換「✍️ 品名查詢」或填寫備註');
         }
       } finally {
         loadingBox.classList.add('hidden');
@@ -1875,6 +2182,7 @@
     function updateDetectedPercent(idx, pctVal) {
       const pct = Math.max(0, Number(pctVal) || 0);
       const item = detectedMealItems[idx];
+      if (!item) return;
       item.percent = pct;
       const ratio = pct / 100;
       item.cal = Math.round(item.fullCal * ratio);
@@ -1891,8 +2199,15 @@
     }
 
     function updateDetectedMacro(idx, field, val) {
+      if (!detectedMealItems[idx]) return;
       const num = Math.max(0, Number(val) || 0);
-      detectedMealItems[idx][field] = field === 'cal' ? Math.round(num) : Number(num.toFixed(1));
+      const rounded = field === 'cal' ? Math.round(num) : Number(num.toFixed(1));
+      detectedMealItems[idx][field] = rounded;
+      const ratio = (detectedMealItems[idx].percent || 100) / 100;
+      if (ratio > 0) {
+        const fullKey = field === 'cal' ? 'fullCal' : field === 'pro' ? 'fullPro' : field === 'carb' ? 'fullCarb' : 'fullFat';
+        detectedMealItems[idx][fullKey] = field === 'cal' ? Math.round(rounded / ratio) : Number((rounded / ratio).toFixed(1));
+      }
       updateDetectedSubtotal();
     }
 
@@ -1914,68 +2229,142 @@
     }
 
     function updateDetectedSubtotal() {
+      const subtotalEl = document.getElementById('aiSubtotalText');
+      if (!subtotalEl) return;
       const tot = detectedMealItems.reduce(
         (acc, cur) => ({
-          cal: acc.cal + cur.cal,
-          pro: acc.pro + cur.pro,
-          carb: acc.carb + cur.carb,
-          fat: acc.fat + cur.fat,
+          cal: acc.cal + (Number(cur.cal) || 0),
+          pro: acc.pro + (Number(cur.pro) || 0),
+          carb: acc.carb + (Number(cur.carb) || 0),
+          fat: acc.fat + (Number(cur.fat) || 0),
         }),
         { cal: 0, pro: 0, carb: 0, fat: 0 }
       );
-      document.getElementById('aiSubtotalText').textContent =
+      subtotalEl.textContent =
         `${Math.round(tot.cal)} kcal · P ${tot.pro.toFixed(1)}g · C ${tot.carb.toFixed(1)}g · F ${tot.fat.toFixed(1)}g`;
     }
 
-    function commitDetectedItems() {
-      if (detectedMealItems.length === 0) {
-        showToast('目前沒有可加入的品項');
-        return;
-      }
-      const meal = document.getElementById('aiTargetMealSelect').value;
-      const logs = getDayLogs(currentDate);
-      let addedCal = 0;
-      const firstTitle = detectedMealItems[0].name;
+    function syncDetectedItemsFromDom() {
+      const container = document.getElementById('detectedItemsList');
+      if (!container) return;
+      detectedMealItems.forEach((item, idx) => {
+        const nameInp = container.querySelector(`input[data-idx="${idx}"][data-field="name"]`);
+        const pctInp = container.querySelector(`input[data-idx="${idx}"][data-field="percent"]`);
+        const calInp = container.querySelector(`input[data-idx="${idx}"][data-field="cal"]`);
+        const proInp = container.querySelector(`input[data-idx="${idx}"][data-field="pro"]`);
+        const carbInp = container.querySelector(`input[data-idx="${idx}"][data-field="carb"]`);
+        const fatInp = container.querySelector(`input[data-idx="${idx}"][data-field="fat"]`);
 
-      detectedMealItems.forEach((item) => {
-        const newId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        lastAddedRecordId = newId;
-        addedCal += item.cal;
-        logs.push({
-          id: newId,
-          meal,
-          name: item.percent === 100 ? item.name : `${item.name} (${item.percent}%)`,
-          cal: item.cal,
-          pro: item.pro,
-          carb: item.carb,
-          fat: item.fat,
-        });
+        if (nameInp && nameInp.value.trim()) item.name = nameInp.value.trim();
+        if (pctInp) item.percent = Math.max(0, Number(pctInp.value) || 0);
+        if (calInp) item.cal = Math.max(0, Math.round(Number(calInp.value) || 0));
+        if (proInp) item.pro = Math.max(0, Number((Number(proInp.value) || 0).toFixed(1)));
+        if (carbInp) item.carb = Math.max(0, Number((Number(carbInp.value) || 0).toFixed(1)));
+        if (fatInp) item.fat = Math.max(0, Number((Number(fatInp.value) || 0).toFixed(1)));
       });
+    }
 
-      const count = detectedMealItems.length;
-      saveLogs();
-      detectedMealItems = [];
-      document.getElementById('aiResultsContainer').classList.add('hidden');
-      document.getElementById('foodTextQueryInput').value = '';
-      clearSelectedPhoto();
+    function commitDetectedItems() {
+      if (isCommittingDetected) return;
+      isCommittingDetected = true;
 
-      renderAll();
+      try {
+        syncDetectedItemsFromDom();
 
-      const summaryLabel = count > 1 ? `${firstTitle} 等 ${count} 項` : firstTitle;
-      showToast(`✅ 已加入${meal}：${summaryLabel} (+${addedCal} kcal)`);
+        if (!Array.isArray(detectedMealItems) || detectedMealItems.length === 0) {
+          showToast('目前沒有可加入的品項，請先查詢或辨識營養資訊');
+          return;
+        }
 
-      const logsSection = document.getElementById('todayLogsSection');
-      if (logsSection) {
-        logsSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const mealSelect = document.getElementById('aiTargetMealSelect');
+        const meal = mealSelect ? mealSelect.value : '午餐';
+        const saveCheck = document.getElementById('saveDetectedToPresetsCheck');
+        const shouldSaveToPresets = !!(saveCheck && saveCheck.checked);
+
+        const todayStr = getLocalTodayStr();
+        let jumpedToToday = false;
+        if (currentDate !== todayStr) {
+          currentDate = todayStr;
+          const picker = document.getElementById('datePicker');
+          if (picker) picker.value = currentDate;
+          jumpedToToday = true;
+        }
+
+        const logs = getDayLogs(currentDate);
+        let addedCal = 0;
+        const firstTitle = detectedMealItems[0].name || '餐點';
+
+        detectedMealItems.forEach((item) => {
+          const newId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          lastAddedRecordId = newId;
+          const itemCal = Math.max(0, Math.round(Number(item.cal) || 0));
+          const itemPro = Math.max(0, Number((Number(item.pro) || 0).toFixed(1)));
+          const itemCarb = Math.max(0, Number((Number(item.carb) || 0).toFixed(1)));
+          const itemFat = Math.max(0, Number((Number(item.fat) || 0).toFixed(1)));
+          const pct = Number(item.percent);
+
+          addedCal += itemCal;
+          logs.push({
+            id: newId,
+            meal,
+            name: pct === 100 || Number.isNaN(pct) ? item.name : `${item.name} (${pct}%)`,
+            cal: itemCal,
+            pro: itemPro,
+            carb: itemCarb,
+            fat: itemFat,
+          });
+
+          if (shouldSaveToPresets) {
+            QUICK_PRESETS.saved.unshift({
+              name: item.name,
+              cal: Math.round(Number(item.fullCal) || itemCal),
+              pro: Number((Number(item.fullPro) || itemPro).toFixed(1)),
+              carb: Number((Number(item.fullCarb) || itemCarb).toFixed(1)),
+              fat: Number((Number(item.fullFat) || itemFat).toFixed(1)),
+            });
+          }
+        });
+
+        if (shouldSaveToPresets) {
+          safeSaveJSON(STORAGE_KEY_SAVED_PRESETS, QUICK_PRESETS.saved);
+          renderQuickPresets();
+        }
+
+        const count = detectedMealItems.length;
+        saveLogs();
+
+        detectedMealItems = [];
+        const resultsContainer = document.getElementById('aiResultsContainer');
+        if (resultsContainer) resultsContainer.classList.add('hidden');
+        const foodQueryInput = document.getElementById('foodTextQueryInput');
+        if (foodQueryInput) foodQueryInput.value = '';
+        const ocrPasteInput = document.getElementById('ocrPasteTextInput');
+        if (ocrPasteInput) ocrPasteInput.value = '';
+        if (saveCheck) saveCheck.checked = false;
+
+        renderAll();
+
+        const summaryLabel = count > 1 ? `${firstTitle} 等 ${count} 項` : firstTitle;
+        const savedSuffix = shouldSaveToPresets ? '（已存進常用清單 ⭐）' : '';
+        const dateSuffix = jumpedToToday ? `（已自動跳轉今日 ${formatDisplayDate(currentDate)}）` : '';
+        showToast(`✅ 已加入${meal}：${summaryLabel} (+${addedCal} kcal)${savedSuffix}${dateSuffix}`);
+      } catch (err) {
+        showToast('加入紀錄時發生錯誤，請再按一次');
+      } finally {
+        setTimeout(() => {
+          isCommittingDetected = false;
+        }, 250);
       }
     }
 
+    window.commitDetectedItems = commitDetectedItems;
+    window.addCustomEntry = addCustomEntry;
+
     // =========================================================================
-    // 7. 快速新增常用食物與運動消耗
+    // 7. 快速新增常用食物 / 運動 & 自訂新增
     // =========================================================================
     function selectQuickMeal(meal) {
       selectedQuickMeal = meal;
-      document.getElementById('customMealHint').textContent = meal;
       document.querySelectorAll('.quick-meal-btn').forEach((btn) => {
         if (btn.dataset.meal === meal) {
           btn.className = 'quick-meal-btn py-1.5 rounded-lg text-xs font-bold bg-sageDark text-white';
@@ -1983,6 +2372,7 @@
           btn.className = 'quick-meal-btn py-1.5 rounded-lg text-xs font-bold text-inkMuted';
         }
       });
+      document.getElementById('customMealHint').textContent = meal;
       if (meal === '運動') {
         selectQuickCategory('exercise');
       } else if (selectedQuickCategory === 'exercise') {
@@ -1992,8 +2382,9 @@
 
     function selectQuickCategory(cat) {
       selectedQuickCategory = cat;
-      ['protein', 'whole', 'exercise'].forEach((c) => {
+      ['protein', 'whole', 'saved', 'exercise'].forEach((c) => {
         const btn = document.getElementById(`catBtn-${c}`);
+        if (!btn) return;
         if (c === cat) {
           btn.className = 'cat-btn shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-sageLight text-sageDark border border-sage/30';
         } else {
@@ -2004,16 +2395,29 @@
     }
 
     function renderQuickPresets() {
+      const countEl = document.getElementById('savedPresetCount');
+      if (countEl) countEl.textContent = QUICK_PRESETS.saved.length;
+
       const list = QUICK_PRESETS[selectedQuickCategory] || [];
       const container = document.getElementById('quickPresetsList');
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-4 bg-oat rounded-2xl border border-dashed border-borderWarm text-xs text-inkMuted">
+            尚未儲存常用食物；在「📄 營養截圖代入」或「✍️ 品名查詢」勾選「同時儲存到常用食物清單」即可收藏！
+          </div>
+        `;
+        return;
+      }
+
       container.innerHTML = list
         .map(
           (item, idx) => `
-        <button type="button" data-action="add-preset-item" data-cat="${selectedQuickCategory}" data-idx="${idx}"
-          class="w-full text-left p-3 rounded-2xl bg-oat hover:bg-sageLight/50 border border-borderWarm hover:border-sage/40 transition flex items-center justify-between gap-2 active:scale-[0.98]">
-          <div>
-            <div class="text-xs font-bold text-ink">${item.name}</div>
-            <div class="flex gap-1.5 mt-1">
+        <div data-action="add-preset-item" data-cat="${selectedQuickCategory}" data-idx="${idx}"
+          class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-oat hover:bg-sageLight/60 border border-borderWarm cursor-pointer transition active:scale-[0.99]">
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold text-ink truncate">${escapeHtml(item.name)}</div>
+            <div class="flex flex-wrap gap-1.5 mt-1">
               ${
                 item.isExercise
                   ? `<span class="text-[11px] font-bold text-sageDark">消耗熱量建立赤字</span>`
@@ -2023,15 +2427,29 @@
               }
             </div>
           </div>
-          <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold ${
-            item.isExercise ? 'bg-sageLight text-sageDark' : 'bg-white text-ink border border-borderWarm'
-          }">
-            ${item.cal > 0 ? '+' + item.cal : item.cal} kcal
-          </span>
-        </button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${
+              item.isExercise ? 'bg-sageLight text-sageDark' : 'bg-white text-ink border border-borderWarm'
+            }">
+              ${item.cal > 0 ? '+' + item.cal : item.cal} kcal
+            </span>
+            ${
+              selectedQuickCategory === 'saved'
+                ? `<button type="button" data-action="delete-saved-preset" data-idx="${idx}" class="text-xs text-inkMuted hover:text-terracotta px-1.5 py-1 font-bold" aria-label="移除收藏">✕</button>`
+                : ''
+            }
+          </div>
+        </div>
       `
         )
         .join('');
+    }
+
+    function deleteSavedPreset(idx) {
+      QUICK_PRESETS.saved.splice(idx, 1);
+      safeSaveJSON(STORAGE_KEY_SAVED_PRESETS, QUICK_PRESETS.saved);
+      renderQuickPresets();
+      showToast('已從我的收藏移除');
     }
 
     function addPresetItem(cat, idx) {
@@ -2106,7 +2524,7 @@
       if (logs.length === 0) {
         container.innerHTML = `
           <div class="text-center py-6 bg-oat rounded-2xl border border-dashed border-borderWarm text-xs text-inkMuted">
-            尚未記錄任何餐點或運動，可從上方拍照辨識、品名查詢或快速點選加入。
+            尚未記錄任何餐點或運動，可從上方拍照辨識、品名查詢、營養截圖代入或快速點選加入。
           </div>
         `;
         return;
@@ -2527,14 +2945,14 @@
 
     function addWater(ml) {
       waterState[currentDate] = (waterState[currentDate] || 0) + ml;
-      localStorage.setItem(STORAGE_KEY_WATER, JSON.stringify(waterState));
+      safeSaveJSON(STORAGE_KEY_WATER, waterState);
       renderPlannerView();
       showToast(`💧 已記錄飲水 +${ml} ml`);
     }
 
     function resetWater() {
       waterState[currentDate] = 0;
-      localStorage.setItem(STORAGE_KEY_WATER, JSON.stringify(waterState));
+      safeSaveJSON(STORAGE_KEY_WATER, waterState);
       renderPlannerView();
       showToast('💧 已重置今日飲水紀錄');
     }
@@ -2542,7 +2960,7 @@
     function toggleHabit(id) {
       if (!habitsState[currentDate]) habitsState[currentDate] = {};
       habitsState[currentDate][id] = !habitsState[currentDate][id];
-      localStorage.setItem(STORAGE_KEY_HABITS, JSON.stringify(habitsState));
+      safeSaveJSON(STORAGE_KEY_HABITS, habitsState);
       renderPlannerView();
     }
 
@@ -2680,7 +3098,7 @@
       profile.proMin = Number(document.getElementById('editProMin').value) || 86;
       profile.proMax = Number(document.getElementById('editProMax').value) || 118;
 
-      localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(profile));
+      safeSaveJSON(STORAGE_KEY_PROFILE, profile);
       closeProfileModal();
       renderAll();
       showToast('✅ 個人資料與營養目標已更新');
